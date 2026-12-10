@@ -14,6 +14,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 版本号从 tag 同步进 tauri.conf.json：否则安装包名/内部版本永远是旧的（v0.1.2 还是会叫 0.1.0）。
+      - name: 从 tag 同步版本号
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          $p = "src-tauri/tauri.conf.json"
+          $raw = Get-Content $p -Raw
+          $new = [regex]::Replace($raw, '("version"\s*:\s*")[^"]*(")', ('${1}' + $v + '${2}'))
+          Set-Content -Path $p -Value $new -NoNewline -Encoding utf8
+          Write-Host "tauri.conf.json version -> $v"
+
       - name: 安装 Rust
         uses: dtolnay/rust-toolchain@stable
 
