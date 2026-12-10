@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   isSearching,
-  updater,
   type FolderRow,
   type ProjectRow,
   type ScanStats,
@@ -10,6 +9,7 @@ import {
   type VideoRow,
 } from "../api";
 import { initialOf } from "../pinyin";
+import { useCheckUpdate } from "../useUpdate";
 import FolderTree from "../components/FolderTree";
 import VideoList from "../components/VideoList";
 import SearchBar from "../components/SearchBar";
@@ -64,9 +64,8 @@ export default function LibraryPage({
   const [notice, setNotice] = useState("");
   // 垃圾箱视图：只看垃圾箱里的视频（目录树顶部「🗑 垃圾箱」节点）。
   const [trashMode, setTrashMode] = useState(false);
-  // 自动更新：正在下载/安装 + 进度文字。
-  const [updating, setUpdating] = useState(false);
-  const [updateProgress, setUpdateProgress] = useState("");
+  // 自动更新（全局功能，启动页也有）：updating/progress 来自共享 hook。
+  const { check: checkForUpdate, updating, progress: updateProgress } = useCheckUpdate();
   // 重新扫描后让视频列表重新拉取：列表的依赖只有 folderId，不主动刷就会显示旧数据。
   const [reloadTick, setReloadTick] = useState(0);
   const [detail, setDetail] = useState<VideoRow | null>(null);
@@ -174,47 +173,9 @@ export default function LibraryPage({
     return list;
   };
 
-  // 自动更新：启动时静默检查一次（有新版就问要不要装）；顶栏按钮可随时手动检查。
-  const checkForUpdate = async (manual: boolean) => {
-    if (updating) return;
-    let u;
-    try {
-      u = await updater.check();
-    } catch (e) {
-      if (manual) setNotice(`检查更新失败：${String(e)}`);
-      return;
-    }
-    if (!u) {
-      if (manual) setNotice("已是最新版本");
-      return;
-    }
-    const ok = await confirm({
-      title: "发现新版本",
-      body:
-        `新版本：${u.version}\n当前版本：${u.currentVersion}` +
-        (u.body ? `\n\n${u.body}` : "") +
-        `\n\n下载并安装后软件会自动重启。`,
-      okLabel: "下载并安装",
-      cancelLabel: "稍后",
-    });
-    if (!ok) return;
-    setUpdating(true);
-    setUpdateProgress("开始下载…");
-    try {
-      await updater.install(u, (done, total) => {
-        const pct = total && total > 0 ? Math.round((done / total) * 100) : 0;
-        setUpdateProgress(`下载中… ${pct}%`);
-      });
-      setUpdateProgress("安装完成，正在重启…");
-    } catch (e) {
-      setUpdating(false);
-      setNotice(`更新失败：${String(e)}`);
-    }
-  };
-
   useEffect(() => {
     load().catch((e) => setNotice(String(e)));
-    checkForUpdate(false).catch(() => undefined);
+    checkForUpdate({ manual: false, notify: setNotice });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -502,7 +463,7 @@ export default function LibraryPage({
         <button className="btn btn-danger" onClick={purge}>清理已丢失项</button>
         <button
           className="btn"
-          onClick={() => checkForUpdate(true)}
+          onClick={() => checkForUpdate({ manual: true, notify: setNotice })}
           disabled={updating}
           title="检查是否有新版本"
         >
