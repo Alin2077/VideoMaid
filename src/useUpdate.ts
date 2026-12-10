@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { updater } from "./api";
+import { api, updater } from "./api";
 import { useConfirm } from "./components/Dialog";
 
 /**
@@ -17,7 +17,9 @@ export function useCheckUpdate() {
       if (updating) return;
       let u;
       try {
-        u = await updater.check();
+        // 直连 GitHub 失败时，借 Windows 系统代理（reqwest 默认不读 WinINET）。
+        const proxy = await api.systemProxy().catch(() => null);
+        u = await updater.check(proxy ?? undefined);
       } catch (e) {
         if (opts.manual) opts.notify(`检查更新失败：${String(e)}`);
         return;

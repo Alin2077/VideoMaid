@@ -61,6 +61,47 @@ pub fn project_db_path(root: &PathBuf) -> PathBuf {
     root.join(".videomag").join("library.db")
 }
 
+/// 读 Windows 系统代理（WinINET，注册表 HKCU Internet Settings）。
+/// 供 updater 使用：reqwest 默认不读系统代理，直连 GitHub 失败时可借此走代理。
+#[cfg(windows)]
+fn windows_system_proxy() -> Option<String> {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let key = hkcu
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings")
+        .ok()?;
+    let enable: u32 = key.get_value("ProxyEnable").unwrap_or(0);
+    if enable == 0 {
+        return None;
+    }
+    let server: String = key.get_value("ProxyServer").ok()?;
+    // ProxyServer 可能是 "ip:port"、带协议、或分号分隔的多协议串，取第一个。
+    let server = server.split(';').next().unwrap_or("").trim().to_string();
+    if server.is_empty() {
+        return None;
+    }
+    Some(if server.contains("://") {
+        server
+    } else {
+        format!("http://{server}")
+    })
+}
+
+/// 供前端读取系统代理：检查更新时作为 updater 的 proxy 传入，
+/// 绕过 reqwest 默认不读 WinINET 系统代理的问题。
+#[tauri::command]
+fn system_proxy() -> Option<String> {
+    #[cfg(windows)]
+    {
+        windows_system_proxy()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 fn require_root(state: &State<AppState>) -> Result<PathBuf, String> {
     state
         .root
@@ -1192,6 +1233,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             recent_projects,
+            system_proxy,
             open_project,
             rescan,
             remove_project,

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { check, type Update } from "@tauri-apps/plugin-updater";
+import { check as checkUpdate, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 
 export interface ProjectRow {
@@ -155,6 +155,8 @@ export const isSearching = (p: SearchParams) =>
 
 export const api = {
   recentProjects: () => invoke<RecentProject[]>("recent_projects"),
+  /** 读 Windows 系统代理（检查更新时用；非 Windows 返回 null）。 */
+  systemProxy: () => invoke<string | null>("system_proxy"),
   openProject: (root: string) => invoke<ProjectRow>("open_project", { root }),
   rescan: () => invoke<ScanStats>("rescan"),
   removeProject: (root: string) => invoke<void>("remove_project", { root }),
@@ -265,7 +267,7 @@ export function formatTime(sec: number): string {
 
 /** 自动更新（Tauri updater 插件）。 */
 export const updater = {
-  check: () => check(),
+  check: (proxy?: string | null) => (proxy ? checkUpdate({ proxy }) : checkUpdate()),
   /** 下载并安装，完成后重启。onProgress 收「已下载 / 总大小」字节数。 */
   async install(
     update: Update,
