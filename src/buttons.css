@@ -1,0 +1,92 @@
+/* ============================================================
+   统一按钮体系（全软件唯一的按钮样式来源）
+   ------------------------------------------------------------
+   基础：.btn
+   变体：.btn-primary（推进流程） / .btn-danger（不可逆操作）
+         .btn-ghost（轻量工具操作） / .btn-icon（纯图标）
+   修饰：.btn-sm（小尺寸） / .btn-block（占满一行） / .btn-round（圆形浮动）
+   特殊：.btn-chip（可开关的筛选胶囊） / .btn-seg（多选一分段控件）
+         .btn-link（整行列表项） / .caret（目录树折叠箭头）
+   ============================================================ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  color: #cfcfd6;
+  background: #232329;
+  border: 1px solid #34343c;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: #2b2b33; border-color: #454552; }
+.btn:active:not(:disabled) { background: #26262c; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn:focus-visible { outline: 2px solid #4a7bb5; outline-offset: 1px; }
+
+/* 主操作：推进流程（选择文件夹 / 确定 / 播放） */
+.btn-primary { background: #2f4a6d; border-color: #4a7bb5; color: #fff; }
+.btn-primary:hover:not(:disabled) { background: #385a83; border-color: #5d8cc4; }
+.btn-primary:active:not(:disabled) { background: #2a4463; }
+
+/* 危险操作：不可逆（清理已丢失项） */
+.btn-danger { background: #2a1b1e; border-color: #6d3a3f; color: #ff9b9b; }
+.btn-danger:hover:not(:disabled) { background: #3a2226; border-color: #8a4a50; color: #ffb3b3; }
+
+/* 轻量操作：工具条 / 批量条 / 下拉项 */
+.btn-ghost { background: transparent; border-color: transparent; color: #b9b9c2; }
+.btn-ghost:hover:not(:disabled) { background: #2b2b33; border-color: #3a3a44; color: #e6e6e6; }
+
+/* 纯图标按钮 */
+.btn-icon { width: 30px; min-width: 30px; padding: 0; font-size: 14px; }
+
+/* 圆形浮动按钮：列表的「回到顶部 / 滚到底部」（定位在 styles.css） */
+.btn-round { width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 50%; font-size: 12px; }
+
+/* 小尺寸：工具条 / 批量条 / 详情面板 */
+.btn-sm { height: 26px; padding: 0 9px; font-size: 12px; border-radius: 5px; }
+.btn-sm.btn-icon { width: 26px; min-width: 26px; }
+
+/* 超小：目录树行内操作（一行里并排三个） */
+.btn-xs { height: 20px; padding: 0 6px; font-size: 11px; border-radius: 4px; }
+.btn-xs.btn-icon { width: 20px; min-width: 20px; }
+
+/* 大尺寸：播放器主按钮 */
+.btn-lg { height: 40px; padding: 0 18px; font-size: 16px; border-radius: 9px; }
+
+/* 开关态：放大 / 全屏等「已开启」的普通按钮 */
+.btn.on { background: #2f4a6d; border-color: #4a7bb5; color: #fff; }
+
+/* 块级：占满一行（下拉项） */
+.btn-block { width: 100%; justify-content: flex-start; }
+
+/* 可开关的筛选胶囊：标签 / 筛选条件 */
+.btn-chip { height: 24px; padding: 0 10px; font-size: 12px; border-radius: 999px; background: #232329; border: 1px solid #3a3a44; color: #cfcfd6; }
+.btn-chip:hover:not(:disabled) { background: #2b2b33; border-color: #4a7bb5; }
+.btn-chip.on { background: #2f4a6d; border-color: #4a7bb5; color: #fff; }
+
+/* 多选一分段控件：倍速 / 星级 */
+.btn-seg { display: inline-flex; gap: 2px; padding: 2px; background: #141418; border: 1px solid #34343c; border-radius: 8px; }
+.btn-seg > button { min-width: 36px; height: 26px; padding: 0 8px; font: inherit; font-size: 12px; color: #cfcfd6; background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
+.btn-seg > button:hover:not(:disabled):not(.on) { background: #26262c; }
+.btn-seg > button.on { background: #2f4a6d; color: #fff; }
+.btn-seg > button:disabled { opacity: 0.45; cursor: default; }
+.btn-seg > button:focus-visible { outline: 2px solid #4a7bb5; outline-offset: 1px; }
+
+/* 整行列表项按钮（启动页最近项目） */
+.btn-link { display: grid; gap: 2px; width: 100%; padding: 10px 4px; background: none; border: 0; border-radius: 6px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.btn-link:hover:not(:disabled) { background: #26262c; }
+.btn-link:disabled { opacity: 0.5; cursor: default; }
+.btn-link span { color: #8a8a93; font-size: 12px; }
+
+/* 目录树折叠箭头（图标按钮；空占位也用同一个类） */
+.caret { width: 16px; flex: 0 0 16px; padding: 0; background: none; border: 0; border-radius: 4px; color: #8a8a93; font: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
+.caret:hover { background: #34343c; color: #cfcfd6; }

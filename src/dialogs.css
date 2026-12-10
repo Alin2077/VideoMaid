@@ -1,0 +1,109 @@
+/* ============================================================
+   统一弹窗体系（全软件唯一的弹窗样式来源）
+   ------------------------------------------------------------
+   遮罩：.overlay（对话框背后，点空白处关闭）
+         .mask（操作进行中，铺满不可点）
+   容器：.dialog（默认宽） + 宽度变体 .dialog-sm / .dialog-lg
+         .dialog-fixed（锁定高度）+ .dialog-main（正文滚动区，配合前者使用）
+   结构：.dialog-head（标题 + 关闭）
+         .dialog-title（标题文字）
+         .dialog-body（正文，保留换行）
+         .dialog-foot（底部一行：左提示 + 右按钮）
+         .dialog-ops（底部右侧按钮组）
+   语义：.dialog-danger（删除 / 改名 / 移动文件等破坏性操作）
+   加载：.mask-box（遮罩里的卡片） .spinner（转圈）
+   ------------------------------------------------------------
+   弹窗里的按钮一律复用 buttons.css 的 .btn*，这里不重复定义；
+   具体业务的内部内容（如标签网格）留在各自组件的样式里。
+   ============================================================ */
+
+/* 遮罩：铺满窗口并把对话框居中 */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(10, 10, 14, 0.55);
+}
+
+/* 对话框容器：内容超高时由内部区块自己滚，头部/底部留在视口内 */
+.dialog {
+  width: 440px;
+  max-width: 100%;
+  max-height: 82vh;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #232329;
+  border: 1px solid #34343c;
+  border-radius: 10px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+}
+.dialog-sm { width: 380px; }
+.dialog-lg { width: 620px; }
+
+/* 尺寸锁定：高度写死，内容多出来时在 .dialog-main（或组件自己的滚动区）里滚，
+   不再让条目数量推动弹窗大小。只用于内容会增减的弹窗。 */
+.dialog-fixed { height: 460px; max-height: 82vh; }
+.dialog-lg.dialog-fixed { height: 560px; }
+/* 锁高弹窗的正文区：吃掉标题/底部之外的全部高度并自己滚动。
+   内部的标签网格交给这里滚，别再套一层滚动条。 */
+.dialog-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.dialog-main .tag-grid { max-height: none; overflow: visible; }
+/* 搜索框跟着正文滚走会让人失去定位，粘在顶部（.tag-pick 里的第一项） */
+.dialog-main .tag-filter { position: sticky; top: 0; z-index: 1; }
+.dialog-main { scrollbar-width: thin; scrollbar-color: #3a3a44 transparent; }
+.dialog-main::-webkit-scrollbar { width: 10px; }
+.dialog-main::-webkit-scrollbar-thumb { background: #3a3a44; border: 2px solid transparent; border-radius: 6px; background-clip: padding-box; }
+
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dialog-title { font-size: 14px; font-weight: 600; }
+/* pre-line：正文里的 \n 直接当换行用，调用方不必拆成多个 <p> */
+.dialog-body { flex: 0 1 auto; overflow: auto; white-space: pre-line; font-size: 13px; color: #cfcfd6; }
+
+.dialog-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #2a2a30;
+}
+.dialog-ops { display: flex; align-items: center; gap: 6px; }
+
+/* 破坏性操作：边框和标题走危险色，和 .btn-danger 呼应 */
+.dialog-danger { border-color: #6d3a3f; }
+.dialog-danger .dialog-title { color: #ff9b9b; }
+
+/* 进行中的全局遮罩：压在所有弹窗之上 */
+.mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 10, 14, 0.6);
+}
+.mask-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 26px;
+  background: #232329;
+  border: 1px solid #34343c;
+  border-radius: 10px;
+}
+.spinner { width: 16px; height: 16px; border: 2px solid #4a7bb5; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

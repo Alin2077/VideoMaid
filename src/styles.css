@@ -1,0 +1,321 @@
+/* 声明深色主题：浏览器原生控件（下拉展开面板、复选框等）才跟着变深色 */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { font: 14px/1.5 "Segoe UI", system-ui, sans-serif; color: #e6e6e6; background: #1b1b1f; }
+button { font: inherit; cursor: pointer; }
+.muted { color: #8a8a93; font-size: 12px; }
+.error { color: #ff6b6b; }
+
+/* 错误边界：渲染异常时取代白屏 */
+.error-page { max-width: 640px; margin: 12vh auto; padding: 24px; display: grid; gap: 12px; align-content: start; }
+.error-page h1 { margin: 0; font-size: 18px; }
+.error-detail { max-height: 240px; overflow: auto; margin: 0; padding: 10px; background: #141418; border: 1px solid #34343c; border-radius: 6px; color: #ff9b9b; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+.error-actions { display: flex; gap: 8px; }
+.notice { padding: 6px 12px; background: #2a2a30; font-size: 12px; }
+
+/* 全局错误 toast（errors.ts 动态插入）：右上角短暂提示，不占布局。 */
+#app-toast {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 9999;
+  max-width: 420px;
+  padding: 10px 14px;
+  background: #3a2020;
+  border: 1px solid #ff6b6b;
+  border-radius: 6px;
+  color: #ffd7d7;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+#app-toast.show { opacity: 1; transform: translateY(0); }
+
+.start { max-width: 720px; margin: 8vh auto; padding: 24px; }
+.start h1 { margin: 0 0 4px; }
+.start .btn-primary { margin: 16px 0; }
+.recent { list-style: none; padding: 0; }
+.recent li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #2a2a30; }
+.recent li.dead b { color: #ff6b6b; }
+.recent .btn-link { flex: 1; }
+
+.library { display: flex; flex-direction: column; height: 100%; }
+.library > header { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: #232329; }
+.library .body { flex: 1; display: flex; min-height: 0; }
+.col-tree { flex: 0 0 auto; position: relative; overflow: hidden; }
+/* 真正的滚动容器是它（.col-tree 只负责给浮动按钮当定位参考） */
+.col-tree-scroll { height: 100%; overflow: auto; padding: 6px 0; }
+/* container：视频行按本栏实际宽度决定显示哪几列（见 .v-row 的 @container） */
+.col-list { flex: 0 0 auto; overflow: hidden; display: flex; flex-direction: column; container: collist / inline-size; }
+.col-player { flex: 1 1 auto; min-width: 0; background: #101013; }
+.divider { flex: 0 0 5px; cursor: col-resize; background: #2a2a30; }
+.divider:hover { background: #4a7bb5; }
+/* 右栏的上下分隔条：调播放器 / 详情的高度（比例见 --player-h） */
+.divider-v { flex: 0 0 5px; cursor: row-resize; background: #2a2a30; }
+.divider-v:hover { background: #4a7bb5; }
+/* 拖拽期间隐藏 mpv 原生子窗口（见 LibraryPage.startDrag），否则它吃掉指针消息 */
+body.resizing { cursor: col-resize; user-select: none; }
+body.resizing-v { cursor: row-resize; user-select: none; }
+
+.tree-row { display: flex; align-items: center; gap: 4px; padding: 3px 6px; cursor: pointer; white-space: nowrap; }
+.tree-row:hover { background: #26262c; }
+.tree-row.active { background: #34343c; }
+.tree-row .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-row .meta { flex: 0 0 auto; color: #8a8a93; font-size: 12px; }
+/* 行内操作：平时不占位，hover 才出现；出现时把统计挤掉，避免一行塞太多 */
+.tree-ops { display: none; align-items: center; gap: 3px; margin-left: auto; flex: 0 0 auto; }
+.tree-row:hover .tree-ops { display: inline-flex; }
+.tree-row:hover .meta { display: none; }
+.tree-tools { padding: 4px 6px; border-bottom: 1px solid #2a2a30; }
+/* 垃圾箱节点：与文件夹列表隔开一条线 */
+.tree-row.trash-node { margin-top: 6px; border-top: 1px solid #2a2a30; }
+/* 报错常驻一行：出现/消失不改变树的高度 */
+.tree-msg { min-height: 16px; padding: 0 8px; font-size: 12px; color: #ff6b6b; }
+
+.list { display: flex; flex-direction: column; height: 100%; }
+/* 列表头部：全选（三态）+ 已选/总数 + 右侧批量入口。
+   控件全部常驻，数字用等宽字形并预留槽位，勾选时不会有像素移动。 */
+.list-head { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: #232329; font-size: 12px; }
+.list-head .head-all { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+.list-head .head-all:has(input:disabled) { cursor: default; color: #8a8a93; }
+.list-head .head-count { flex: 0 0 52px; font-variant-numeric: tabular-nums; }
+.list-head .head-ops { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.list-rows { flex: 1; overflow: auto; }
+/* 视频列表的滚动区外面再包一层，浮动圆钮才有 position: relative 的参考 */
+.list-body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.list-body .list-rows { flex: 1; }
+
+/* 列表滚动条隐藏（左栏目录树 / 中栏视频列表 / 右栏视频详情）：改由浮动圆钮或滚轮负责 */
+.col-tree-scroll, .list-rows, .video-detail { scrollbar-width: none; }
+.col-tree-scroll::-webkit-scrollbar, .list-rows::-webkit-scrollbar, .video-detail::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
+/* 高能点胶囊：点一下跳到那个时间，hover 出右上角的 ✕ */
+.mark-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 24px; }
+.mark-wrap { position: relative; display: inline-flex; }
+.mark { font-size: 12px; }
+.mark-del { position: absolute; top: -7px; right: -7px; display: none; background: #232329; }
+.mark-wrap:hover .mark-del { display: inline-flex; }
+.mark-msg { color: #7fd6a0; font-size: 12px; }
+
+/* 「回到顶部 / 滚到底部」浮动圆钮 */
+.scroll-edge { position: absolute; right: 10px; z-index: 5; box-shadow: 0 2px 8px rgba(0,0,0,.45); background: rgba(35,35,41,.94); }
+.scroll-edge.up { top: 8px; }
+.scroll-edge.down { bottom: 8px; }
+.scroll-edge:hover { background: #34343c; border-color: #4a7bb5; }
+.v-row { display: grid; gap: 8px; align-items: center; padding: 0 10px; cursor: pointer; }
+.v-row:hover { background: #26262c; }
+.v-row.sel { background: #2f3a4d; }
+.v-row .star { color: #e8b93f; }
+.v-row .fname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.searchbar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #202027; border-bottom: 1px solid #2a2a30; flex-wrap: wrap; }
+.searchbar .kw { flex: 1; min-width: 220px; padding: 5px 8px; background: #141418; color: #e6e6e6; border: 1px solid #34343c; }
+/* 下拉框与搜索栏按钮同一套尺寸/配色（展开面板靠 color-scheme 跟随深色） */
+.searchbar select { height: 26px; padding: 0 8px; font: inherit; font-size: 12px; color: #e6e6e6; background: #141418; border: 1px solid #34343c; border-radius: 5px; }
+.searchbar select:hover { border-color: #4a7bb5; }
+.searchbar select:focus-visible { outline: 2px solid #4a7bb5; outline-offset: 1px; }
+.searchbar select option { background: #141418; color: #e6e6e6; }
+/* 星级分段控件：六个格子要紧凑，否则搜索栏会被挤爆 */
+.searchbar .rating-seg { border-radius: 6px; }
+.searchbar .rating-seg > button { min-width: 0; padding: 0 6px; font-size: 11px; }
+/* 标签筛选 / 批量操作两个弹窗共用的内部内容（弹窗外壳样式见 dialogs.css） */
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #fff; color: #2f4a6d; font-size: 11px; line-height: 1; }
+.tag-filter { height: 30px; padding: 0 8px; background: #141418; color: #e6e6e6; border: 1px solid #34343c; border-radius: 6px; }
+.tag-filter:focus { outline: none; border-color: #4a7bb5; }
+.tag-grid { display: flex; flex-wrap: wrap; gap: 4px; max-height: 46vh; overflow: auto; padding: 1px; align-content: flex-start; }
+.tag-grid .cnt { margin-left: 4px; color: #8a8a93; font-size: 11px; }
+.tag-grid .btn-chip.on .cnt { color: #cfe0f5; }
+.tag-or { display: flex; align-items: center; gap: 6px; }
+/* 标签选择器（TagPicker，加标签弹窗与筛选弹窗共用）：搜索框 + 按分类分组的芯片 + 零结果时的新建 */
+.tag-pick { display: grid; gap: 6px; }
+.tag-pick-group { display: grid; gap: 2px; }
+.tag-pick-title { font-size: 11px; color: #8a8a93; padding: 2px 2px 0; }
+.tag-new-btn { justify-self: start; }
+.tag-new { display: grid; gap: 6px; padding: 8px; background: #1b1b21; border: 1px solid #34343c; border-radius: 6px; }
+.tag-new-row { display: flex; align-items: center; gap: 8px; }
+.tag-new select,
+.tag-mgr select {
+  height: 26px; padding: 0 8px; font: inherit; font-size: 12px; color: #e6e6e6;
+  background: #141418; border: 1px solid #34343c; border-radius: 5px;
+}
+.tag-new select:hover,
+.tag-mgr select:hover { border-color: #4a7bb5; }
+.tag-new select option,
+.tag-mgr select option { background: #141418; color: #e6e6e6; }
+.tag-new-ops { display: flex; gap: 6px; }
+/* 统一的加标签弹窗（TagAssignDialog，详情单个 + 列表批量共用；外壳来自 dialogs.css） */
+.tag-assign-sec { display: flex; align-items: baseline; gap: 8px; }
+.tag-assign-sec b { font-size: 13px; }
+.tag-assign-ops { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* 待处理标签芯片行：至少留一行高，选与不选都不推动下面的网格 */
+.tag-assign-draft { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-height: 26px; }
+/* 标签管理弹窗（外壳 = dialogs.css 的 .dialog-lg + .dialog-fixed 锁高）：
+   左列分类、右列该分类下的标签；两列填满弹窗剩余高度各自滚动，
+   条目多少只影响滚动条，不改变弹窗尺寸 */
+.tag-mgr { display: grid; grid-template-columns: 190px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; flex: 1 1 auto; min-height: 0; }
+.tag-mgr-cats { display: flex; flex-direction: column; gap: 2px; height: 100%; overflow: auto; min-width: 0; padding-right: 10px; border-right: 1px solid #2a2a30; }
+.tag-mgr-sec { font-size: 11px; color: #8a8a93; padding-bottom: 4px; }
+.tag-mgr-catrow { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.tag-mgr-catrow:hover .tag-mgr-ops { opacity: 1; }
+.tag-mgr-cat { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #e6e6e6; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.tag-mgr-cat:hover { background: #26262e; }
+.tag-mgr-cat.on { background: #2f4a6d; border-color: #4a7bb5; }
+.tag-mgr-cat .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-mgr-cat .cnt { flex: 0 0 auto; color: #8a8a93; font-size: 11px; font-variant-numeric: tabular-nums; }
+.tag-mgr-cat.on .cnt { color: #cfe0f5; }
+.tag-mgr-ops { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; opacity: 0.4; }
+.tag-mgr-ops .btn { min-width: 0; padding: 0 5px; font-size: 11px; }
+/* 新建分类 / 新建标签两行：粘在各自列的底部，列表滚动时始终够得着。
+   margin-top: auto 让内容不满时也贴底；溢出时 auto 归零、sticky 接管 */
+.tag-mgr-newcat,
+.tag-mgr-newtag {
+  position: sticky; bottom: 0; z-index: 1; flex: 0 0 auto;
+  display: flex; gap: 6px; margin-top: auto; padding: 8px 0 2px; background: #232329;
+}
+.tag-mgr-newcat .name-input,
+.tag-mgr-newtag .name-input { flex: 1; min-width: 0; }
+.tag-mgr-rename { display: grid; gap: 4px; flex: 1; min-width: 0; padding: 2px 4px; }
+.tag-mgr-rename-ops { display: flex; gap: 6px; }
+.tag-mgr-tags { display: flex; flex-direction: column; gap: 2px; height: 100%; overflow: auto; min-width: 0; }
+/* 报错占位：始终占一行，出现报错不会把弹窗顶高 */
+.tag-mgr-msg { min-height: 16px; font-size: 12px; }
+.tag-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid #23232a; }
+.tag-row .tag-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.tag-row .tag-ref { flex: 0 0 auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.tag-merge { display: grid; gap: 6px; margin-top: 8px; padding: 8px; background: #1b1b21; border: 1px solid #34343c; border-radius: 6px; }
+.tag-merge .tag-grid { max-height: 150px; }
+
+/* 细一点的滚动条，默认的又宽又丑（左栏目录树 / 中栏视频列表 / 右栏详情按用户要求隐藏，见上面） */
+.recent { scrollbar-width: thin; scrollbar-color: #3a3a44 transparent; }
+.recent::-webkit-scrollbar { width: 10px; height: 10px; }
+.recent::-webkit-scrollbar-track { background: transparent; }
+.recent::-webkit-scrollbar-thumb { background: #3a3a44; border: 2px solid transparent; border-radius: 6px; background-clip: padding-box; }
+.recent::-webkit-scrollbar-thumb:hover { background: #4c4c58; background-clip: padding-box; }
+.tag-grid { scrollbar-width: thin; scrollbar-color: #3a3a44 transparent; }
+.tag-grid::-webkit-scrollbar { width: 10px; height: 10px; }
+.tag-grid::-webkit-scrollbar-thumb { background: #3a3a44; border: 2px solid transparent; border-radius: 6px; background-clip: padding-box; }
+
+.group { border-bottom: 1px solid #2a2a30; }
+.group-title { padding: 4px 10px; font-size: 12px; color: #8a8a93; background: #202027; }
+.folder-hit { display: grid; padding: 4px 10px; gap: 2px; }
+/* 视频行网格：列序 = 复选框 / 星级 / 文件名 / 标签 / 打开次数。
+   时长、大小不在列表里显示（右栏详情里有，行悬停提示里也留着）。
+   只有文件名是弹性列，标签给上限、其余固定，窄栏先牺牲次要列。 */
+.v-row { grid-template-columns: 30px 56px minmax(0, 1fr) minmax(0, 170px) 48px; }
+/* 复选格：原生框放大，整格（含上下留白）都是点击区 */
+.v-row .cell-check { display: flex; align-items: center; justify-content: center; height: 100%; cursor: pointer; }
+.v-row .cell-check input,
+.list-head .head-all input { width: 15px; height: 15px; margin: 0; accent-color: #4a7bb5; cursor: pointer; }
+.v-row .cell-check:hover { background: rgba(74, 123, 181, 0.16); }
+.v-row .star { font-size: 11px; letter-spacing: -0.5px; }
+.v-row .tags-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v-row .open-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container collist (max-width: 460px) {
+  .v-row { grid-template-columns: 30px 56px minmax(0, 1fr) 48px; }
+  .v-row .tags-cell { display: none; }
+}
+@container collist (max-width: 340px) {
+  .v-row { grid-template-columns: 30px 56px minmax(0, 1fr); }
+  .v-row .open-cell { display: none; }
+}
+
+.video-detail { padding: 10px; overflow: auto; height: 100%; }
+.video-detail-play { justify-content: center; margin-bottom: 12px; }
+.video-detail-empty { padding: 16px; }
+.video-detail .row { display: flex; align-items: center; gap: 6px; margin: 10px 0; flex-wrap: wrap; }
+.video-detail .row > span:first-child { width: 40px; color: #8a8a93; font-size: 12px; }
+.stats { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; margin: 12px 0; font-size: 13px; }
+.stats dt { color: #8a8a93; }
+.logs { margin-top: 12px; display: grid; gap: 4px; }
+.log-row { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; }
+.tagchips { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+
+.player { position: relative; display: flex; flex-direction: column; height: var(--player-h, 55%); min-height: 0; border-bottom: 1px solid #2a2a30; }
+.mpv-holder { flex: 1; background: #000; min-height: 0; }
+.player-idle { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 20px; color: #8a8a93; font-size: 13px; text-align: center; }
+.player-error { padding: 6px 10px; color: #ff6b6b; font-size: 12px; white-space: pre-line; }
+/* 分离态（主窗口）：画面已经挪到独立窗口，这块只留提示和收回入口，
+   避免出现两套控制条互相打架。 */
+.player-moved { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 12px; color: #8a8a93; font-size: 13px; text-align: center; padding: 0 16px; }
+/* 独立播放窗口（label="player"）：整窗就是一个播放器，不需要「放大到软件窗口」。 */
+.player-window { height: 100vh; display: flex; background: #101013; }
+.player-window .player { flex: 1; height: auto; border-bottom: none; }
+.player-window .controls { background: #17171c; }
+/* 控制条：进度条 / 主轴播放 / 次要操作 三层 */
+.controls { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: #202027; }
+.now-playing { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a93; font-size: 12px; }
+.seek-row { display: flex; align-items: center; gap: 8px; }
+.seek-row .time { font-variant-numeric: tabular-nums; color: #cfcfd6; font-size: 12px; min-width: 40px; }
+.seek-row .time:last-child { text-align: right; }
+.transport, .secondary { display: flex; align-items: center; gap: 6px; }
+.transport { justify-content: center; }
+.secondary { justify-content: space-between; flex-wrap: wrap; row-gap: 6px; }
+.grp-sep { width: 1px; height: 20px; background: #34343c; }
+.win-ops { display: flex; align-items: center; gap: 6px; }
+
+.col-player { display: flex; flex-direction: column; min-height: 0; }
+.col-player .video-detail { flex: 1; min-height: 0; }
+
+/* 列表行状态（详情容器用 .video-detail 而不是 .detail：通用名会串到别的元素上）
+   选中 = 右栏详情正在看它：绿色描边框 + 框内半透明绿底
+   正在播放 = 蓝色描边框 + 文件名前的 ▶ */
+.v-row.detail-row { box-shadow: inset 0 0 0 1.5px #4fb87a; background: rgba(79, 184, 122, 0.16); }
+.v-row.detail-row:hover { background: rgba(79, 184, 122, 0.26); }
+.v-row.now { box-shadow: inset 0 0 0 1.5px #4a7bb5; background: rgba(74, 123, 181, 0.16); }
+.v-row.now:hover { background: rgba(74, 123, 181, 0.26); }
+/* 两个状态叠在同一行时绿框优先，「在播」只靠 ▶ 前缀区分 */
+.v-row.now.detail-row { box-shadow: inset 0 0 0 1.5px #4fb87a; background: rgba(79, 184, 122, 0.16); }
+.v-row.now .fname::before { content: "▶ "; color: #8fb8e8; font-size: 11px; }
+
+/* 进度条 */
+/* 进度条：--seek-p 是「已播放」百分比（React 传），左蓝右灰；hover 两段各提亮一档，保持左右区分。 */
+.seek { --seek-p: 0%; flex: 1; min-width: 0; height: 16px; margin: 0; padding: 0; appearance: none; -webkit-appearance: none; background: transparent; cursor: pointer; }
+.seek::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, #4a7bb5 0%, #4a7bb5 var(--seek-p), #3a3a44 var(--seek-p), #3a3a44 100%); }
+.seek::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: #d8d8de; }
+.seek:hover::-webkit-slider-runnable-track { background: linear-gradient(to right, #5b8fd0 0%, #5b8fd0 var(--seek-p), #464652 var(--seek-p), #464652 100%); }
+.seek::-moz-range-track { height: 4px; border-radius: 2px; background: #3a3a44; }
+.seek::-moz-range-progress { height: 4px; border-radius: 2px; background: #4a7bb5; }
+.seek:hover::-moz-range-progress { background: #5b8fd0; }
+.seek::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #d8d8de; }
+.seek:disabled { opacity: 0.4; cursor: default; }
+
+/* 放大 / 全屏：播放器占满可用区域 */
+.player.expanded { position: fixed; inset: 0; z-index: 60; height: auto; background: #101013; }
+.player.expanded .mpv-holder { flex: 1; }
+
+/* 详情：文件名行 / 改名 / 上移 */
+.name-row { align-items: center; }
+.name-row .fname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.name-row .btn { flex: 0 0 auto; }
+.name-input { flex: 1; min-width: 80px; background: #141418; color: #e6e6e6; border: 1px solid #4a7bb5; padding: 3px 6px; }
+.video-detail .path { word-break: break-all; margin-bottom: 8px; }
+.video-detail-msg { margin-top: 10px; font-size: 12px; color: #7fd6a0; }
+.trash-hint { margin: 8px 0; font-size: 12px; }
+
+/* 简介：展示态保留换行、整块可点进编辑；编辑态是多行框 + 显式保存
+   （Ctrl+Enter 提交、Esc 放弃）。计数常驻，未保存时才追加提示文字。 */
+.video-detail .note-row { align-items: flex-start; }
+.note-text {
+  flex: 1 1 auto; min-width: 0; padding: 2px 6px; margin: -2px -6px;
+  white-space: pre-wrap; word-break: break-word; cursor: text;
+  border: 1px solid transparent; border-radius: 6px;
+}
+.note-text:hover { background: #1b1b21; border-color: #34343c; }
+.note-text.note-empty { color: #8a8a93; }
+.note-edit-btn { flex: 0 0 auto; }
+.note-edit { flex: 1 1 auto; min-width: 0; display: grid; gap: 6px; }
+.note-input {
+  width: 100%; min-height: 96px; resize: vertical; padding: 6px 8px;
+  font: inherit; color: #e6e6e6; background: #141418;
+  border: 1px solid #4a7bb5; border-radius: 6px;
+}
+.note-input:focus { outline: none; }
+.note-ops { display: flex; align-items: center; gap: 6px; }
+.note-count { flex: 1; font-variant-numeric: tabular-nums; }
+.note-dirty { color: #e8b93f; }
