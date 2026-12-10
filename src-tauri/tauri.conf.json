@@ -23,6 +23,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["nsis"],
     "resources": {
       "../.tools/mpv/mpv.exe": "mpv/mpv.exe",
@@ -36,5 +37,16 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "active": true,
+      "endpoints": [
+        "https://github.com/Alin2077/VideoMaid/releases/latest/download/latest.json",
+        "https://github.com/Alin2077/VideoMaid/releases/latest/download/latest.yml"
+      ],
+      "pubkey": "PASTE_PUBLIC_KEY_HERE",
+      "windows": { "installMode": "passive" }
+    }
   }
 }

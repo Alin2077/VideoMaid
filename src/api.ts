@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { check, type Update } from "@tauri-apps/plugin-updater";
+import { relaunch } from "@tauri-apps/plugin-process";
 
 export interface ProjectRow {
   id: number;
@@ -261,3 +263,25 @@ export function formatTime(sec: number): string {
     ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`
     : `${m}:${String(r).padStart(2, "0")}`;
 }
+
+/** 自动更新（Tauri updater 插件）。 */
+export const updater = {
+  check: () => check(),
+  /** 下载并安装，完成后重启。onProgress 收「已下载 / 总大小」字节数。 */
+  async install(
+    update: Update,
+    onProgress?: (downloaded: number, total: number | undefined) => void,
+  ) {
+    let downloaded = 0;
+    let total: number | undefined;
+    await update.downloadAndInstall((evt) => {
+      if (evt.event === "Started") {
+        total = evt.data.contentLength;
+      } else if (evt.event === "Progress") {
+        downloaded += evt.data.chunkLength;
+        onProgress?.(downloaded, total);
+      }
+    });
+    await relaunch();
+  },
+};

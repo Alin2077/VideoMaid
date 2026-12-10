@@ -1163,6 +1163,10 @@ pub fn run() {
             if let Ok(dir) = app.path().app_data_dir() {
                 logging::init(&dir);
             }
+            #[cfg(desktop)]
+            let _ = app
+                .handle()
+                .plugin(tauri_plugin_updater::Builder::new().build());
             Ok(())
         })
         // 独立播放窗口的关闭语义：× = 把画面收回主窗口继续播，不是停播。

@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust 缓存
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # mpv 是 123MB 第三方二进制，不随仓库分发；下载固定版本并校验 SHA256。
+      - name: 准备 mpv
+        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-mpv.ps1
+
+      - name: 安装前端依赖
+        run: npm ci
+
+      - name: 类型检查 + 前端构建
+        run: npm run build
+
+      - name: Rust 测试
+        run: cargo test --manifest-path src-tauri/Cargo.toml

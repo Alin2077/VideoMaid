@@ -1,0 +1,48 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust 缓存
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: 准备 mpv
+        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-mpv.ps1
+
+      - name: 安装前端依赖
+        run: npm ci
+
+      # 打 v* tag 触发：构建 Windows 安装包 + 签名 + 创建 GitHub Release + 生成更新清单。
+      - name: 构建 + 签名 + 发布
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'videoMag ${{ github.ref_name }}'
+          releaseBody: '下载 Windows 安装包：videoMag_${{ github.ref_name }}_x64-setup.exe'
+          includeUpdaterArtifacts: true
