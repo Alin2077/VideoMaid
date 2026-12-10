@@ -45,7 +45,7 @@
         "https://github.com/Alin2077/VideoMaid/releases/latest/download/latest.json",
         "https://github.com/Alin2077/VideoMaid/releases/latest/download/latest.yml"
       ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDcyQ0Y5NEQ5ODhDRUZDOUIKUldTYi9NNkkyWlRQY3ArVDllMldHbGJORkxSUGhVQ1VTWjhjK0ZkaG5YSlBHck9SdGNBVDEvNTcK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlEMzM1RTc5Q0YzNTM3RUUKUldUdU56WFBlVjR6blR0YUEzdWVuaVJLRm9ITUNhWDJzOUlhU1lUMUY4NER3L0NnMlN5Z2x4RWsK",
       "windows": { "installMode": "passive" }
     }
   }
