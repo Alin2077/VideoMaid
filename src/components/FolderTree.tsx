@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { formatSize, type FolderRow } from "../api";
+import { initialOf, sortKey } from "../pinyin";
 
 // 目录树里文件夹名固定显示前 12 个字符，超出的省略；完整名走原生 title 提示。
 const NAME_LIMIT = 12;
@@ -52,6 +53,10 @@ export default function FolderTree({
     for (const f of visible) {
       if (!m.has(f.parent_id)) m.set(f.parent_id, []);
       m.get(f.parent_id)!.push(f);
+    }
+    // 同层按拼音排序（中文全拼 / 英文原串 / 其它），否则中文按码点排看起来是乱的。
+    for (const list of m.values()) {
+      list.sort((a, b) => sortKey(a.name).localeCompare(sortKey(b.name)));
     }
     return m;
   }, [visible]);
@@ -169,6 +174,7 @@ export default function FolderTree({
     <div
       className={`tree-row${f.id === activeId ? " active" : ""}`}
       style={{ paddingLeft: depth * 14 + 6 }}
+      data-initial={initialOf(f.name)}
       key={f.id}
     >
       <span className="caret" />
@@ -196,7 +202,12 @@ export default function FolderTree({
   );
 
   const renderNodes = (parent: number | null, depth: number): React.ReactNode => {
-    const list = parent === null ? visible.filter(isTop) : byParent.get(parent) ?? [];
+    const list =
+      parent === null
+        ? visible
+            .filter(isTop)
+            .sort((a, b) => sortKey(a.name).localeCompare(sortKey(b.name)))
+        : (byParent.get(parent) ?? []);
     return list.map((f) => {
       const kids = byParent.get(f.id) ?? [];
       const isCollapsed = collapsed.has(f.id);
@@ -208,6 +219,7 @@ export default function FolderTree({
             <div
               className={`tree-row${f.id === activeId && !trashActive ? " active" : ""}`}
               style={{ paddingLeft: depth * 14 + 6 }}
+              data-initial={initialOf(f.name)}
               onClick={() => onSelect(f.id)}
             >
               {kids.length > 0 ? (

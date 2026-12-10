@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   isSearching,
@@ -9,6 +9,7 @@ import {
   type SearchParams,
   type VideoRow,
 } from "../api";
+import { initialOf } from "../pinyin";
 import FolderTree from "../components/FolderTree";
 import VideoList from "../components/VideoList";
 import SearchBar from "../components/SearchBar";
@@ -443,6 +444,19 @@ export default function LibraryPage({
     setDetail(null);
   };
 
+  // 左栏拼音索引条：只列出真实有文件夹的字母（通讯录风格）。
+  const treeInitials = useMemo(() => {
+    const set = new Set<string>();
+    for (const f of folders) if (f.depth > 0) set.add(initialOf(f.name));
+    return [...set].sort();
+  }, [folders]);
+
+  // 点字母滚动到该字母的第一个可见文件夹（行上有 data-initial）。
+  const jumpToInitial = (ch: string) => {
+    const el = treeScrollRef.current?.querySelector(`[data-initial="${ch}"]`);
+    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+  };
+
   const parentOf = (folderId: number | null) =>
     folderId == null ? null : (folders.find((f) => f.id === folderId)?.parent_id ?? null);
 
@@ -522,6 +536,20 @@ export default function LibraryPage({
               onDelete={deleteFolder}
             />
           </div>
+          {treeInitials.length > 1 && (
+            <div className="tree-index">
+              {treeInitials.map((ch) => (
+                <button
+                  key={ch}
+                  className="tree-index-btn"
+                  onClick={() => jumpToInitial(ch)}
+                  title={`跳到 ${ch} 开头`}
+                >
+                  {ch}
+                </button>
+              ))}
+            </div>
+          )}
           <ScrollEdges target={treeScrollRef} />
         </aside>
         <div

@@ -369,7 +369,6 @@ fn list_videos(
 
 #[derive(Serialize)]
 struct SearchResults {
-    folders: Vec<FolderRow>,
     videos: Vec<VideoRow>,
 }
 
@@ -411,11 +410,10 @@ fn search(
         sort_desc,
     };
 
-    let folders = query::search_folders(&conn, project_id, &opts).map_err(|e| e.to_string())?;
     let mut videos = query::search_videos(&conn, project_id, &opts).map_err(|e| e.to_string())?;
     let tags = tag_map(&conn).map_err(|e| e.to_string())?;
     fill_tags(&mut videos, &tags);
-    Ok(SearchResults { folders, videos })
+    Ok(SearchResults { videos })
 }
 
 #[tauri::command]

@@ -104,7 +104,6 @@ export interface DeleteFolderReport {
 }
 
 export interface SearchResults {
-  folders: FolderRow[];
   videos: VideoRow[];
 }
 

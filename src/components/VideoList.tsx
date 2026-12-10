@@ -5,7 +5,6 @@ import {
   formatSize,
   formatTime,
   isSearching,
-  type FolderRow,
   type SearchParams,
   type VideoRow,
 } from "../api";
@@ -55,7 +54,6 @@ export default function VideoList({
   trash?: boolean;
 }) {
   const [videos, setVideos] = useState<VideoRow[]>([]);
-  const [folders, setFolders] = useState<FolderRow[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   // 批量标签会随标签库一直涨，所以不在批量条上铺开，改走弹窗（同标签筛选）。
   const [batchOpen, setBatchOpen] = useState(false);
@@ -85,24 +83,18 @@ export default function VideoList({
         if (trash) {
           const v = await api.listVideos(null, params.sort, params.sortDesc, true);
           if (!alive) return;
-          setFolders([]);
           setVideos(v);
         } else if (searching) {
           const r = await api.search(params);
           if (!alive) return;
-          setFolders(r.folders);
           setVideos(r.videos);
         } else {
           const v = await api.listVideos(folderId, params.sort, params.sortDesc);
           if (!alive) return;
-          setFolders([]);
           setVideos(v);
         }
       } catch {
-        if (alive) {
-          setFolders([]);
-          setVideos([]);
-        }
+        if (alive) setVideos([]);
       }
     };
     load();
@@ -190,20 +182,6 @@ export default function VideoList({
               批量操作
             </button>
           </div>
-        </div>
-      )}
-
-      {folders.length > 0 && (
-        <div className="group">
-          <div className="group-title">文件夹</div>
-          {folders.map((f) => (
-            <div key={f.id} className="folder-hit">
-              <span className="name">{f.name}</span>
-              <span className="muted">
-                {f.path} · {f.total_video_count} 个 · {formatSize(f.total_size_bytes)}
-              </span>
-            </div>
-          ))}
         </div>
       )}
 

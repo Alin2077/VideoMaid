@@ -1,7 +1,7 @@
 use rusqlite::types::Value;
 use rusqlite::Connection;
 
-use crate::model::{FolderRow, VideoRow, i_to_bool};
+use crate::model::{VideoRow, i_to_bool};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TagMode {
@@ -70,33 +70,11 @@ impl Default for SearchOpts {
     }
 }
 
-const FOLDER_COLS: &str =
-    "id, project_id, parent_id, name, path, depth, size_bytes, total_size_bytes,
-     video_count, total_video_count, mtime, missing";
-
 // 列顺序必须和 video_row 里的 r.get(n) 对齐；note/trashed_at 接在末尾，老库补列不影响前面下标。
 // 这是视频列清单的唯一真源：lib.rs 的 query_videos 也引用它，别在两处各写一份。
 pub const VIDEO_COLS: &str =
     "id, project_id, folder_id, file_name, path, ext, size_bytes, mtime, duration_sec,
      rating, last_opened_at, open_count, total_play_sec, resume_pos_sec, missing, note, trashed_at";
-
-/// 行映射：字段顺序必须和 FOLDER_COLS 一致。
-pub fn folder_row(r: &rusqlite::Row) -> rusqlite::Result<FolderRow> {
-    Ok(FolderRow {
-        id: r.get(0)?,
-        project_id: r.get(1)?,
-        parent_id: r.get(2)?,
-        name: r.get(3)?,
-        path: r.get(4)?,
-        depth: r.get(5)?,
-        size_bytes: r.get(6)?,
-        total_size_bytes: r.get(7)?,
-        video_count: r.get(8)?,
-        total_video_count: r.get(9)?,
-        mtime: r.get(10)?,
-        missing: i_to_bool(r.get(11)?),
-    })
-}
 
 /// 行映射：字段顺序必须和 VIDEO_COLS 一致。
 /// tag_ids / tag_names 先留空，后续单元会用真实值填充。
@@ -137,18 +115,6 @@ fn scope_seed(scope_folder_id: Option<i64>, project_id: i64) -> (String, Value) 
     }
 }
 
-/// 文件夹名关键词条件：多个关键词 AND，每个都是大小写不敏感的包含匹配。
-/// 返回 (SQL 片段, 需要追加绑定的关键词参数)。片段以 ` AND ` 开头，用于 WHERE。
-fn keyword_conds(keywords: &[String]) -> (String, Vec<Value>) {
-    let mut sql = String::new();
-    let mut params = Vec::new();
-    for kw in keywords {
-        sql.push_str(" AND (LOWER(f.name) LIKE ?)");
-        params.push(Value::Text(format!("%{kw}%")));
-    }
-    (sql, params)
-}
-
 /// 视频关键词条件：命中文件名或简介任一即算这个关键词满足，多个关键词之间仍是 AND。
 /// 返回 (SQL 片段, 需要追加绑定的关键词参数)。片段不带前导 ` AND `，
 /// 便于包进 `OR (...)` 分组；空关键词时返回空串。
@@ -166,54 +132,6 @@ fn video_keyword_conds(keywords: &[String]) -> (String, Vec<Value>) {
         params.push(like);
     }
     (sql, params)
-}
-
-/// 文件夹名称搜索：命中的文件夹连同它所有子孙文件夹一起返回。
-/// 无关键词时返回空（搜索结果的「文件夹」组不显示）。
-pub fn search_folders(
-    conn: &Connection,
-    project_id: i64,
-    opts: &SearchOpts,
-) -> rusqlite::Result<Vec<FolderRow>> {
-    if opts.keywords.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let (seed, seed_param) = scope_seed(opts.scope_folder_id, project_id);
-    let (kw_sql, kw_params) = keyword_conds(&opts.keywords);
-
-    // 命中集合 hit：作用域内名字匹配的文件夹。
-    // result：hit 的所有子孙（含自身）。
-    let sql = format!(
-        "WITH RECURSIVE scope(id) AS (
-            {seed}
-            UNION
-            SELECT f.id FROM folders f JOIN scope s ON f.parent_id = s.id
-         ),
-         hit(id) AS (
-            SELECT f.id FROM folders f
-            WHERE f.project_id = ?2 AND f.missing = 0
-              AND f.id IN (SELECT id FROM scope)
-              {kw_sql}
-         ),
-         result(id) AS (
-            SELECT id FROM hit
-            UNION
-            SELECT f.id FROM folders f JOIN result r ON f.parent_id = r.id
-         )
-         SELECT {FOLDER_COLS}
-         FROM folders
-         WHERE missing = 0 AND project_id = ?2
-           AND id IN (SELECT id FROM result)
-         ORDER BY depth, name"
-    );
-
-    let mut params: Vec<Value> = vec![seed_param, Value::Integer(project_id)];
-    params.extend(kw_params);
-
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(params.iter()), folder_row)?;
-    rows.collect()
 }
 
 /// 视频搜索：名称关键词、标签、星级、作用域、排序。
@@ -329,21 +247,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn folder_name_match_returns_folder_group_only() {
-        let (_d, conn, pid) = setup();
-        // 文件夹组：命中的文件夹仍然返回（供用户浏览子树）。
-        let folders = search_folders(&conn, pid, &opts("动作")).unwrap();
-        let names: Vec<&str> = folders.iter().map(|f| f.name.as_str()).collect();
-        assert!(names.contains(&"动作"));
-        assert!(!names.contains(&"喜剧"));
-        assert!(!names.contains(&"电影"));
-
-        // 视频组：文件名 a.mp4 不含「动作」，不再因子树命中被带出来。
-        let videos = search_videos(&conn, pid, &opts("动作")).unwrap();
-        assert!(videos.is_empty());
-    }
-
     /// 回归：文件名自己含关键词时视频才命中（即便所在文件夹名也含该词）。
     #[test]
     fn file_name_match_hits_video_under_matching_folder() {
@@ -373,27 +276,13 @@ mod tests {
         let pid = crate::scanner::create_project(&conn, &root).unwrap();
         crate::scanner::initial_scan(&conn, pid, &root).unwrap();
 
-        // 文件夹组：名字同时含「三木」「环奈」→ 命中。
-        let folders = search_folders(&conn, pid, &opts("三木 环奈")).unwrap();
-        assert_eq!(folders.len(), 1);
-        assert_eq!(folders[0].name, "三木环奈");
-
-        // 视频组：01.mp4 / 02.mp4 都不含这两个词 → 不出现。
+        // 视频组：01.mp4 / 02.mp4 都不含这两个词 → 不出现（搜索不再返回文件夹组）。
         assert!(search_videos(&conn, pid, &opts("三木 环奈")).unwrap().is_empty());
     }
 
     #[test]
-    fn multiple_keywords_are_anded() {
+    fn no_keywords_lists_all_videos() {
         let (_d, conn, pid) = setup();
-        assert_eq!(search_folders(&conn, pid, &opts("电影 动作")).unwrap().len(), 0);
-        // 计划原文写的是 1，这是错的：搜「电影」要带出它自己和两个子孙文件夹
-        assert_eq!(search_folders(&conn, pid, &opts("电影")).unwrap().len(), 3);
-    }
-
-    #[test]
-    fn no_keywords_means_no_folder_group() {
-        let (_d, conn, pid) = setup();
-        assert!(search_folders(&conn, pid, &opts("")).unwrap().is_empty());
         assert_eq!(search_videos(&conn, pid, &opts("")).unwrap().len(), 3);
     }
 
@@ -533,8 +422,6 @@ mod tests {
         let videos = search_videos(&conn, pid, &opts("a.mp4")).unwrap();
         assert_eq!(videos.len(), 1);
         assert_eq!(videos[0].file_name, "a.mp4");
-        // 文件夹组仍按原逻辑：没有文件夹名命中，所以为空
-        assert!(search_folders(&conn, pid, &opts("a.mp4")).unwrap().is_empty());
     }
 
     /// 回归：视频文件名多个关键词是 AND 语义，只有同时包含全部关键词的才命中。
@@ -571,12 +458,7 @@ mod tests {
         let pid = crate::scanner::create_project(&conn, &root).unwrap();
         crate::scanner::initial_scan(&conn, pid, &root).unwrap();
 
-        // 文件夹组：命中文件夹「电影」及其子树
-        let folders = search_folders(&conn, pid, &opts("电影")).unwrap();
-        assert_eq!(folders.len(), 1);
-        assert_eq!(folders[0].name, "电影");
-
-        // 视频组：子树里的 x.mp4 不再出现，只有文件名命中的「电影.mp4」。
+        // 视频组：子树里的 x.mp4 不因文件夹名命中而出现，只有文件名命中的「电影.mp4」。
         let videos = search_videos(&conn, pid, &opts("电影")).unwrap();
         let mut names: Vec<&str> = videos.iter().map(|v| v.file_name.as_str()).collect();
         names.sort();

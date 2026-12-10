@@ -51,6 +51,32 @@ button { font: inherit; cursor: pointer; }
 .col-tree { flex: 0 0 auto; position: relative; overflow: hidden; }
 /* 真正的滚动容器是它（.col-tree 只负责给浮动按钮当定位参考） */
 .col-tree-scroll { height: 100%; overflow: auto; padding: 6px 0; }
+/* 左栏拼音索引条：漂浮半透明，点字母快速定位到该首字母的第一个文件夹 */
+.tree-index {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 80%;
+}
+.tree-index-btn {
+  width: 16px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #b8b8c0;
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
+  cursor: pointer;
+}
+.tree-index-btn:hover { background: #4a7bb5; color: #fff; }
 /* container：视频行按本栏实际宽度决定显示哪几列（见 .v-row 的 @container） */
 .col-list { flex: 0 0 auto; overflow: hidden; display: flex; flex-direction: column; container: collist / inline-size; }
 .col-player { flex: 1 1 auto; min-width: 0; background: #101013; }
