@@ -3,6 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { api, formatTime, type HighlightRow, type PlayerState } from "../api";
 import { reportError } from "../errors";
+import { getSeekStep, setSeekStep, SEEK_STEP_OPTIONS } from "../settings";
+import { Dialog, isDialogOpen } from "./Dialog";
 
 export default function PlayerPane({
   currentVideoId,
@@ -57,6 +59,13 @@ export default function PlayerPane({
   const [marks, setMarks] = useState<HighlightRow[]>([]);
   const [markMsg, setMarkMsg] = useState("");
   const markTimer = useRef<number | undefined>(undefined);
+  // 快进/快退步长（秒）：全局偏好，存 localStorage，按钮与键盘共用。
+  const [seekStep, setSeekStepState] = useState(() => getSeekStep());
+  const [stepOpen, setStepOpen] = useState(false);
+  const [stepDraft, setStepDraft] = useState("");
+  // 窗口级焦点：主窗口与独立窗口都注册键盘监听，只有焦点窗口响应，
+  // 否则两个窗口会同时收到空格/方向键（相对快进会叠加成两倍）。
+  const [focused, setFocused] = useState(true);
 
   // 把占位 div 的屏幕矩形同步给 mpv 宿主子窗口。
   // 放在组件作用域（而不是 effect 里），这样「打开视频后」「全屏/换窗口后」也能再同步一次。
@@ -90,6 +99,67 @@ export default function PlayerPane({
   useEffect(() => {
     return () => window.clearTimeout(markTimer.current);
   }, []);
+
+  // 步长被别的窗口（或本窗口）改掉时同步显示。storage 事件只在「其它窗口」触发，
+  // 本窗口改完自己 setState，两条路径合起来保证两个窗口看到同一挡位。
+  useEffect(() => {
+    const sync = () => setSeekStepState(getSeekStep());
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+
+  useEffect(() => {
+    const un = getCurrentWindow().onFocusChanged((e) => setFocused(e.payload));
+    return () => {
+      un.then((f) => f()).catch(() => undefined);
+    };
+  }, []);
+
+  // 键盘操控：空格播放/暂停，←/→ 快退/快进（用当前挡位），F 全屏，Esc 关闭播放。
+  // 输入框聚焦、弹窗开着、窗口没焦点时都不响应。
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.tagName === "SELECT" ||
+          t.isContentEditable)
+      ) {
+        return;
+      }
+      if (isDialogOpen() || !focused || currentVideoId == null) return;
+      switch (e.key) {
+        case " ":
+          e.preventDefault();
+          api.playerPause(!state.paused).catch((err) => reportError("播放/暂停失败", err));
+          break;
+        case "ArrowLeft":
+          e.preventDefault();
+          api.playerSeek(-seekStep).catch((err) => reportError("快退失败", err));
+          break;
+        case "ArrowRight":
+          e.preventDefault();
+          api.playerSeek(seekStep).catch((err) => reportError("快进失败", err));
+          break;
+        case "f":
+        case "F":
+          e.preventDefault();
+          void toggleFullscreen();
+          break;
+        case "Escape":
+          // 全屏时 Esc 交给系统退出全屏，别顺手把播放也关了。
+          if (!fullscreen) {
+            e.preventDefault();
+            void handleClose();
+          }
+          break;
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [state.paused, seekStep, fullscreen, currentVideoId, focused]);
 
   // 换视频就换成那个视频的高能点（后端按视频存，两个窗口看到的是同一份）。
   useEffect(() => {
@@ -420,11 +490,34 @@ export default function PlayerPane({
             </button>
           )}
           <span className="grp-sep" />
-          <button className="btn" onClick={() => seek(-10)} title="后退 10 秒">
-            « 10s
+          <button className="btn" onClick={() => seek(-seekStep)} title={`后退 ${seekStep} 秒`}>
+            «
           </button>
-          <button className="btn" onClick={() => seek(10)} title="前进 10 秒">
-            10s »
+          <select
+            className="seek-step"
+            value={SEEK_STEP_OPTIONS.includes(seekStep) ? String(seekStep) : "custom"}
+            onChange={(e) => {
+              const v = e.currentTarget.value;
+              if (v === "custom") {
+                setStepDraft(String(seekStep));
+                setStepOpen(true);
+                return;
+              }
+              const n = Number(v);
+              setSeekStepState(n);
+              setSeekStep(n);
+            }}
+            title="快进/快退秒数（可选挡位或自定义）"
+          >
+            {SEEK_STEP_OPTIONS.map((s) => (
+              <option key={s} value={s}>
+                {s}s
+              </option>
+            ))}
+            <option value="custom">自定义…</option>
+          </select>
+          <button className="btn" onClick={() => seek(seekStep)} title={`前进 ${seekStep} 秒`}>
+            »
           </button>
         </div>
 
@@ -483,6 +576,56 @@ export default function PlayerPane({
           </div>
         </div>
       </div>
+      )}
+
+      {stepOpen && (
+        <Dialog title="自定义快进秒数" size="sm" onClose={() => setStepOpen(false)}>
+          <div className="dialog-body">
+            <input
+              className="name-input"
+              type="number"
+              min={1}
+              max={3600}
+              autoFocus
+              value={stepDraft}
+              onChange={(e) => setStepDraft(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  const n = Number(stepDraft);
+                  if (Number.isFinite(n) && n > 0) {
+                    const v = Math.min(3600, Math.max(1, Math.floor(n)));
+                    setSeekStepState(v);
+                    setSeekStep(v);
+                    setStepOpen(false);
+                  }
+                }
+                if (e.key === "Escape") setStepOpen(false);
+              }}
+            />
+            <p className="muted">单位：秒（1–3600），回车确定</p>
+          </div>
+          <div className="dialog-foot">
+            <span className="muted">快进/快退按钮与键盘 ←/→ 都会用这个秒数</span>
+            <div className="dialog-ops">
+              <button className="btn btn-sm btn-ghost" onClick={() => setStepOpen(false)}>
+                取消
+              </button>
+              <button
+                className="btn btn-sm btn-primary"
+                onClick={() => {
+                  const n = Number(stepDraft);
+                  if (!Number.isFinite(n) || n <= 0) return;
+                  const v = Math.min(3600, Math.max(1, Math.floor(n)));
+                  setSeekStepState(v);
+                  setSeekStep(v);
+                  setStepOpen(false);
+                }}
+              >
+                确定
+              </button>
+            </div>
+          </div>
+        </Dialog>
       )}
     </div>
   );

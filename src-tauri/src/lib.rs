@@ -1041,13 +1041,63 @@ fn rename_video(
     Ok(name)
 }
 
-/// 把视频移到上一层目录：返回移动后的路径。抽成独立函数是为了能写回归测试。
-fn move_up_impl(conn: &Connection, video_id: i64) -> Result<std::path::PathBuf, String> {
-    let (path, folder_id): (String, i64) = conn
+/// 把视频移到指定文件夹（含项目根目录）：返回移动后的路径。
+/// 抽成独立函数是为了能写回归测试。正在播放时不停：mpv 在 Windows 上不锁文件。
+fn move_to_folder_impl(
+    conn: &Connection,
+    video_id: i64,
+    dest_folder_id: i64,
+) -> Result<std::path::PathBuf, String> {
+    let (path, folder_id, project_id): (String, i64, i64) = conn
         .query_row(
-            "SELECT path, folder_id FROM videos WHERE id = ?1",
+            "SELECT path, folder_id, project_id FROM videos WHERE id = ?1",
             params![video_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .map_err(|_| "找不到这个视频".to_string())?;
+
+    if folder_id == dest_folder_id {
+        return Err("已经在目标文件夹里".to_string());
+    }
+
+    let (dest_path, dest_project): (String, i64) = conn
+        .query_row(
+            "SELECT path, project_id FROM folders WHERE id = ?1",
+            params![dest_folder_id],
             |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(|_| "找不到目标文件夹".to_string())?;
+    if dest_project != project_id {
+        return Err("目标文件夹不属于当前项目".to_string());
+    }
+
+    let old = PathBuf::from(&path);
+    let file_name = old
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .ok_or_else(|| "路径异常".to_string())?;
+    let target = PathBuf::from(&dest_path).join(&file_name);
+    if target.exists() {
+        return Err(format!("目标文件夹里已经有「{file_name}」"));
+    }
+
+    std::fs::rename(&old, &target).map_err(|e| format!("移动失败：{e}"))?;
+
+    let _ = conn.execute(
+        "UPDATE videos SET path = ?1, folder_id = ?2 WHERE id = ?3",
+        params![target.to_string_lossy(), dest_folder_id, video_id],
+    );
+
+    Ok(target)
+}
+
+/// 把视频移到上一层目录：返回移动后的路径。
+fn move_up_impl(conn: &Connection, video_id: i64) -> Result<std::path::PathBuf, String> {
+    let folder_id: i64 = conn
+        .query_row(
+            "SELECT folder_id FROM videos WHERE id = ?1",
+            params![video_id],
+            |r| r.get(0),
         )
         .map_err(|_| "找不到这个视频".to_string())?;
 
@@ -1065,33 +1115,7 @@ fn move_up_impl(conn: &Connection, video_id: i64) -> Result<std::path::PathBuf, 
     }
     let parent_id = parent_id.ok_or_else(|| "该文件夹没有上层目录".to_string())?;
 
-    // 必须单独查父文件夹的 path —— 上面那次查询拿到的 path 是「自己」的。
-    let parent_path: String = conn
-        .query_row(
-            "SELECT path FROM folders WHERE id = ?1",
-            params![parent_id],
-            |r| r.get(0),
-        )
-        .map_err(|_| "找不到上层目录".to_string())?;
-
-    let old = PathBuf::from(&path);
-    let file_name = old
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .ok_or_else(|| "路径异常".to_string())?;
-    let target = PathBuf::from(&parent_path).join(&file_name);
-    if target.exists() {
-        return Err(format!("上层目录里已经有「{file_name}」"));
-    }
-
-    std::fs::rename(&old, &target).map_err(|e| format!("移动失败：{e}"))?;
-
-    let _ = conn.execute(
-        "UPDATE videos SET path = ?1, folder_id = ?2 WHERE id = ?3",
-        params![target.to_string_lossy(), parent_id, video_id],
-    );
-
-    Ok(target)
+    move_to_folder_impl(conn, video_id, parent_id)
 }
 
 /// 把视频移动到上一层目录。当前目录是根、或上一层就是根时不允许。
@@ -1103,6 +1127,18 @@ fn move_video_to_parent(
     let root = require_root(&state)?;
     let conn = db::open_project_db(project_db_path(&root)).map_err(|e| e.to_string())?;
     move_up_impl(&conn, video_id).map(|_| ())
+}
+
+/// 把视频移动到任意文件夹（含项目根目录）。标签、星级、播放记录都保留。
+#[tauri::command(async)]
+fn move_video_to_folder(
+    state: State<'_, AppState>,
+    video_id: i64,
+    folder_id: i64,
+) -> Result<(), String> {
+    let root = require_root(&state)?;
+    let conn = db::open_project_db(project_db_path(&root)).map_err(|e| e.to_string())?;
+    move_to_folder_impl(&conn, video_id, folder_id).map(|_| ())
 }
 
 /// 放入垃圾箱：只打 trashed_at 标记，文件仍在原路径。正在播放它的话先结算停播。
@@ -1269,6 +1305,7 @@ pub fn run() {
             player_seek_to,
             rename_video,
             move_video_to_parent,
+            move_video_to_folder,
             trash_video,
             restore_video,
             delete_video,
@@ -1417,6 +1454,102 @@ mod tests {
             .query_row("SELECT id FROM videos LIMIT 1", [], |r| r.get::<_, i64>(0))
             .unwrap();
         assert!(move_up_impl(&conn, vid).unwrap_err().contains("最上层"));
+    }
+
+    /// 移到任意文件夹：可以移到项目根目录（depth=0），并同步 folder_id 与 path。
+    #[test]
+    fn move_to_folder_can_target_project_root() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().join("R");
+        std::fs::create_dir_all(root.join("A/B")).unwrap();
+        std::fs::write(root.join("A/B/v.mp4"), vec![0u8; 7]).unwrap();
+        let conn = db::open_project_db(base.path().join("library.db")).unwrap();
+        let pid = scanner::create_project(&conn, &root).unwrap();
+        scanner::initial_scan(&conn, pid, &root).unwrap();
+
+        let vid = conn
+            .query_row("SELECT id FROM videos LIMIT 1", [], |r| r.get::<_, i64>(0))
+            .unwrap();
+        let root_folder = conn
+            .query_row(
+                "SELECT id FROM folders WHERE depth = 0 AND project_id = ?1",
+                params![pid],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap();
+
+        let target = move_to_folder_impl(&conn, vid, root_folder).unwrap();
+        assert_eq!(target, root.join("v.mp4"));
+        assert!(target.exists());
+        assert!(!root.join("A/B/v.mp4").exists());
+
+        let (folder_id, path): (i64, String) = conn
+            .query_row(
+                "SELECT folder_id, path FROM videos WHERE id = ?1",
+                params![vid],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(folder_id, root_folder);
+        assert_eq!(path, root.join("v.mp4").to_string_lossy().to_string());
+    }
+
+    /// 移到同一个文件夹要明确报错，而不是静默成功。
+    #[test]
+    fn move_to_folder_refuses_same_folder() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().join("R");
+        std::fs::create_dir_all(root.join("A")).unwrap();
+        std::fs::write(root.join("A/v.mp4"), vec![0u8; 7]).unwrap();
+        let conn = db::open_project_db(base.path().join("library.db")).unwrap();
+        let pid = scanner::create_project(&conn, &root).unwrap();
+        scanner::initial_scan(&conn, pid, &root).unwrap();
+
+        let (vid, folder_id): (i64, i64) = conn
+            .query_row(
+                "SELECT v.id, v.folder_id FROM videos v LIMIT 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert!(
+            move_to_folder_impl(&conn, vid, folder_id)
+                .unwrap_err()
+                .contains("已经在目标文件夹里")
+        );
+    }
+
+    /// 目标文件夹里已有同名文件时要拦住，不能覆盖。
+    #[test]
+    fn move_to_folder_refuses_existing_name() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().join("R");
+        std::fs::create_dir_all(root.join("A")).unwrap();
+        std::fs::create_dir_all(root.join("B")).unwrap();
+        std::fs::write(root.join("A/v.mp4"), vec![0u8; 7]).unwrap();
+        std::fs::write(root.join("B/v.mp4"), vec![0u8; 8]).unwrap();
+        let conn = db::open_project_db(base.path().join("library.db")).unwrap();
+        let pid = scanner::create_project(&conn, &root).unwrap();
+        scanner::initial_scan(&conn, pid, &root).unwrap();
+
+        let vid = conn
+            .query_row(
+                "SELECT v.id FROM videos v JOIN folders f ON v.folder_id = f.id
+                 WHERE f.path = ?1",
+                params![root.join("A").to_string_lossy().to_string()],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap();
+        let b_id = conn
+            .query_row(
+                "SELECT id FROM folders WHERE path = ?1",
+                params![root.join("B").to_string_lossy().to_string()],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap();
+        let err = move_to_folder_impl(&conn, vid, b_id).unwrap_err();
+        assert!(err.contains("已经有"), "实际错误：{err}");
+        assert!(root.join("A/v.mp4").exists(), "原文件不该被动");
     }
 
     /// 回归：根文件夹改名后会以「新路径」再建一个项目，同一个库文件里同时存在两个项目。

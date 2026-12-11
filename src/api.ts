@@ -214,6 +214,9 @@ export const api = {
     invoke<string>("rename_video", { videoId, newName }),
   moveVideoToParent: (videoId: number) =>
     invoke<void>("move_video_to_parent", { videoId }),
+  /** 移动到任意文件夹（含项目根目录）。 */
+  moveVideoToFolder: (videoId: number, folderId: number) =>
+    invoke<void>("move_video_to_folder", { videoId, folderId }),
   /** 放入垃圾箱（文件仍在原路径）。返回是否因此停掉了正在播放的视频。 */
   trashVideo: (videoId: number) => invoke<boolean>("trash_video", { videoId }),
   /** 从垃圾箱还原。 */

@@ -21,6 +21,9 @@ const holdPlayer = () => {
   };
 };
 
+/** 当前是否有弹窗开着：全局快捷键要避开弹窗（Esc 只服务弹窗）。 */
+export const isDialogOpen = () => openDialogs > 0;
+
 /**
  * 全软件共用的弹窗：样式全部来自 dialogs.css，行为统一为
  * 「Esc / 点遮罩关闭 + 右上角 ✕ + 内容不吞掉遮罩点击」。

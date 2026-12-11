@@ -345,3 +345,26 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .note-ops { display: flex; align-items: center; gap: 6px; }
 .note-count { flex: 1; font-variant-numeric: tabular-nums; }
 .note-dirty { color: #e8b93f; }
+
+/* 快进/快退步长选择：夹在「«」「»」两个按钮中间，宽度固定不推动邻居。 */
+.seek-step {
+  width: 72px; height: 28px; padding: 0 6px; font: inherit; font-size: 12px;
+  color: #e6e6e6; background: #141418; border: 1px solid #34343c; border-radius: 5px;
+}
+.seek-step:hover { border-color: #4a7bb5; }
+.seek-step:focus-visible { outline: 2px solid #4a7bb5; outline-offset: 1px; }
+.seek-step option { background: #141418; color: #e6e6e6; }
+
+/* 「移动到…」目录选择弹窗 */
+.folder-pick { gap: 2px; }
+.folder-pick-row {
+  display: flex; align-items: center; gap: 8px; padding: 5px 8px;
+  border-radius: 6px; cursor: pointer; border: 1px solid transparent;
+}
+.folder-pick-row:hover { background: #26262e; }
+.folder-pick-row.on { background: #243447; border-color: #4a7bb5; }
+.folder-pick-row.current { cursor: default; color: #8a8a93; }
+.folder-pick-row .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-pick-row .meta { flex: 0 0 auto; font-size: 11px; color: #8a8a93; font-variant-numeric: tabular-nums; }
+.folder-pick-row .tag { flex: 0 0 auto; font-size: 11px; color: #8a8a93; }
+.folder-pick-row.root { font-weight: 600; }

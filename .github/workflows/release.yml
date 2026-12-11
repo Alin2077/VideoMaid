@@ -55,5 +55,11 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'videoMag ${{ github.ref_name }}'
-          releaseBody: '下载 Windows 安装包：videoMag_${{ github.ref_name }}_x64-setup.exe'
+          releaseBody: |
+            ### 本次新增
+            - **跨目录移动视频**：详情页新增「📁 移动到…」，可把视频移到任意文件夹（含项目根目录），标签、星级、播放记录都保留。
+            - **快进/快退挡位可自定义**：播放控制条新增步长选择（5 / 10 / 15 / 30 / 60 秒或自定义），按钮与键盘 ←/→ 共用同一挡位。
+            - **键盘操控**：空格播放/暂停，←/→ 快进/快退，F 全屏，Esc 关闭播放；输入框聚焦或弹窗打开时不触发。
+
+            下载 Windows 安装包：`videoMag_${{ github.ref_name }}_x64-setup.exe`
           includeUpdaterArtifacts: true

@@ -4,9 +4,11 @@ import {
   formatSize,
   formatTime,
   NOTE_MAX_CHARS,
+  type FolderRow,
   type VideoRow,
 } from "../api";
 import TagAssignDialog, { type TagAssignPlan } from "./TagAssignDialog";
+import FolderPickDialog from "./FolderPickDialog";
 import { reportError } from "../errors";
 
 export default function VideoDetail({
@@ -17,6 +19,8 @@ export default function VideoDetail({
   onRename,
   onMoveUp,
   canMoveUp,
+  onMoveToFolder,
+  folders,
   onTrash,
   onRestore,
   onDelete,
@@ -33,6 +37,10 @@ export default function VideoDetail({
   onMoveUp: (id: number) => Promise<void>;
   /** 当前目录是根、或上一层就是根时为 false，此时按钮禁用。 */
   canMoveUp: boolean;
+  /** 移动到指定文件夹（已含确认与失败提示）。 */
+  onMoveToFolder: (id: number, folderId: number) => Promise<void>;
+  /** 目录树数据，给「移动到…」弹窗用。 */
+  folders: FolderRow[];
   /** 放入垃圾箱（文件仍在原路径）。 */
   onTrash: (id: number) => Promise<void>;
   /** 从垃圾箱还原。 */
@@ -47,6 +55,8 @@ export default function VideoDetail({
   const [noteDraft, setNoteDraft] = useState("");
   // 加标签走全软件统一的 TagAssignDialog（与批量操作同一个组件）。
   const [tagOpen, setTagOpen] = useState(false);
+  // 「移动到…」的目录选择弹窗。
+  const [moveOpen, setMoveOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [switching, setSwitching] = useState(false);
@@ -56,6 +66,7 @@ export default function VideoDetail({
   useEffect(() => {
     setEditing(false);
     setNoteEditing(false);
+    setMoveOpen(false);
     setMsg("");
   }, [video?.id]);
 
@@ -333,6 +344,28 @@ export default function VideoDetail({
         </>
       )}
 
+      {moveOpen && (
+        <FolderPickDialog
+          folders={folders}
+          currentFolderId={video.folder_id}
+          onPick={async (folderId) => {
+            setMoveOpen(false);
+            setBusy(true);
+            setMsg("");
+            try {
+              await onMoveToFolder(video.id, folderId);
+              setMsg("已移动");
+            } catch (e) {
+              setMsg(String(e));
+            } finally {
+              setBusy(false);
+              setTick((t) => t + 1);
+            }
+          }}
+          onClose={() => setMoveOpen(false)}
+        />
+      )}
+
       <dl className="stats">
         <dt>大小</dt>
         <dd>{formatSize(video.size_bytes)}</dd>
@@ -376,6 +409,17 @@ export default function VideoDetail({
             }}
           >
             ⬆ 上移一层
+          </button>
+          <button
+            className="btn btn-sm"
+            disabled={busy}
+            title="把这个视频移动到任意文件夹"
+            onClick={() => {
+              setMsg("");
+              setMoveOpen(true);
+            }}
+          >
+            📁 移动到…
           </button>
         </div>
       )}

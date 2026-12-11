@@ -312,6 +312,34 @@ export default function LibraryPage({
   // 当前视频所在目录是根、或上一层就是根时不允许上移。
   const canMoveUp = (depth: number | undefined) => (depth ?? 0) >= 2;
 
+  // 移动到任意文件夹：逻辑与上移一致（确认 → 移动 → 重扫 → 跟随定位）。
+  const handleMoveToFolder = async (id: number, folderId: number): Promise<void> => {
+    const v =
+      (detail && detail.id === id ? detail : undefined) ??
+      currentList.find((x) => x.id === id);
+    const dest = folders.find((f) => f.id === folderId);
+    if (!v || !dest) return;
+    const destName = dest.depth === 0 ? "项目根目录" : `「${dest.name}」`;
+    const ok = await confirm({
+      title: "确认移动",
+      body: `把「${v.file_name}」移动到${destName}？\n\n文件会被真正移动；标签、星级、打开次数、续播位置、播放记录都会保留。`,
+      okLabel: "移动",
+    });
+    if (!ok) {
+      throw new Error("已取消");
+    }
+    setBusy(true);
+    try {
+      await api.moveVideoToFolder(id, folderId);
+      await rescan();
+      const stays = inScope(folderId, activeFolder);
+      if (!stays) selectFolder(folderId);
+      await refreshDetail(id, stays ? undefined : folderId);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // 放入垃圾箱：文件仍在原路径，正在播它的话后端会先结算停播。
   const handleTrash = async (id: number) => {
     const stopped = await api.trashVideo(id);
@@ -567,6 +595,8 @@ export default function LibraryPage({
             onRename={handleRename}
             onMoveUp={handleMoveUp}
             canMoveUp={canMoveUp(folders.find((f) => f.id === detail?.folder_id)?.depth)}
+            onMoveToFolder={handleMoveToFolder}
+            folders={folders}
             onTrash={handleTrash}
             onRestore={handleRestore}
             onDelete={handleDelete}
