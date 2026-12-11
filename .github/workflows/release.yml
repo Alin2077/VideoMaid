@@ -24,6 +24,8 @@ jobs:
           $new = [regex]::Replace($raw, '("version"\s*:\s*")[^"]*(")', ('${1}' + $v + '${2}'))
           Set-Content -Path $p -Value $new -NoNewline -Encoding utf8
           Write-Host "tauri.conf.json version -> $v"
+          # 供发版公告拼安装包名用（tag 是 v0.1.3，文件名是 0.1.3，没有 v）。
+          Add-Content -Path $env:GITHUB_ENV -Value "TAURI_VERSION=$v"
 
       - name: 安装 Rust
         uses: dtolnay/rust-toolchain@stable
@@ -61,5 +63,5 @@ jobs:
             - **快进/快退挡位可自定义**：播放控制条新增步长选择（5 / 10 / 15 / 30 / 60 秒或自定义），按钮与键盘 ←/→ 共用同一挡位。
             - **键盘操控**：空格播放/暂停，←/→ 快进/快退，F 全屏，Esc 关闭播放；输入框聚焦或弹窗打开时不触发。
 
-            下载 Windows 安装包：`videoMag_${{ github.ref_name }}_x64-setup.exe`
+            下载 Windows 安装包：`videoMag_${{ env.TAURI_VERSION }}_x64-setup.exe`
           includeUpdaterArtifacts: true
