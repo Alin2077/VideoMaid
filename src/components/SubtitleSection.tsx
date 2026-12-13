@@ -128,6 +128,7 @@ export default function SubtitleSection({
             <span className="muted">
               {st.progress}%{msg ? ` · ${msg}` : ""}
             </span>
+            <span className="muted">转写较慢，长视频可能要几十分钟，期间可继续浏览</span>
           </div>
         ) : (
           <>

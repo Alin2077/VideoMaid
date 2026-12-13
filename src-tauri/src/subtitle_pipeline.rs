@@ -71,11 +71,11 @@ fn run(
     let conn = db::open_project_db(crate::project_db_path(&root)).map_err(|e| e.to_string())?;
     let rep = Reporter { video_id };
 
-    let path: String = conn
+    let (path, duration_sec): (String, Option<f64>) = conn
         .query_row(
-            "SELECT path FROM videos WHERE id = ?1",
+            "SELECT path, duration_sec FROM videos WHERE id = ?1",
             params![video_id],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .map_err(|_| "找不到这个视频".to_string())?;
     let video_path = PathBuf::from(&path);
@@ -119,7 +119,16 @@ fn run(
     rep.emit(app, "transcribe", 40, "语音转写中…");
     subtitle::update_job(&conn, video_id, "transcribe", 40).map_err(|e| e.to_string())?;
     let asr_out = work.join(format!("{video_id}.asr"));
-    let mut segments = transcribe(&whisper, &asr_model, source_lang, &wav, &asr_out)?;
+    let duration = duration_sec.unwrap_or(0.0);
+    let mut segments = transcribe(
+        &whisper,
+        &asr_model,
+        source_lang,
+        &wav,
+        &asr_out,
+        duration,
+        |pct| rep.emit(app, "transcribe", pct, "语音转写中…"),
+    )?;
 
     // —— 翻译 ——
     if need_translate && !segments.is_empty() {
@@ -167,15 +176,36 @@ fn extract_audio(app: &AppHandle, video: &Path, wav: &Path) -> Result<(), String
     Ok(())
 }
 
+/// 解析 whisper 输出行 `[00:07.000 --> 00:10.000]  文本` 的结束秒数。
+fn parse_segment_end(line: &str) -> Option<f64> {
+    let b = line.find("-->")?;
+    let rest = &line[b + 3..];
+    let end = rest.split(']').next()?.trim();
+    let mut parts = end.split(':');
+    let h: f64 = parts.next()?.parse().ok()?;
+    let m: f64 = parts.next()?.parse().ok()?;
+    let s: f64 = parts.next()?.parse().ok()?;
+    Some(h * 3600.0 + m * 60.0 + s)
+}
+
 /// 调 whisper-cli 转写，解析出带毫秒时间轴的句子。
+///
+/// 转写是最长的一段（长视频可能几十分钟），必须给进度：whisper 会逐行把识别出的
+/// 句子打印到 stdout（实测会增量 flush），这里边读边解析时间轴换算进度。
 fn transcribe(
     whisper: &Path,
     model: &Path,
     lang: &str,
     wav: &Path,
     out_base: &Path,
+    duration_sec: f64,
+    mut on_progress: impl FnMut(u32),
 ) -> Result<Vec<Segment>, String> {
-    let out = Command::new(whisper)
+    use std::io::{BufRead, BufReader, Read};
+    use std::process::Stdio;
+    use std::sync::{Arc, Mutex};
+
+    let mut child = Command::new(whisper)
         .arg("-m")
         .arg(model)
         .arg("-l")
@@ -185,11 +215,51 @@ fn transcribe(
         .arg("-oj")
         .arg("-of")
         .arg(out_base)
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| format!("启动 whisper 失败：{e}"))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("转写失败：{}", err.trim()));
+
+    // stderr 单独排空：写满管道会卡住 whisper；失败时用它报错。
+    let stderr = child.stderr.take().unwrap();
+    let err_buf = Arc::new(Mutex::new(String::new()));
+    let err_buf2 = err_buf.clone();
+    let err_thread = std::thread::spawn(move || {
+        let mut reader = BufReader::new(stderr);
+        let mut buf = [0u8; 4096];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => err_buf2
+                    .lock()
+                    .unwrap()
+                    .push_str(&String::from_utf8_lossy(&buf[..n])),
+                Err(_) => break,
+            }
+        }
+    });
+
+    let stdout = child.stdout.take().unwrap();
+    let reader = BufReader::new(stdout);
+    let mut last_end = 0.0f64;
+    for line in reader.lines() {
+        let Ok(line) = line else { break };
+        if let Some(end) = parse_segment_end(&line) {
+            last_end = end;
+            if duration_sec > 0.0 {
+                let ratio = (last_end / duration_sec).clamp(0.0, 1.0);
+                on_progress(40 + (ratio * 40.0).round() as u32);
+            }
+        }
+    }
+    let status = child
+        .wait()
+        .map_err(|e| format!("等待 whisper 结束失败：{e}"))?;
+    let _ = err_thread.join();
+    if !status.success() {
+        let err = err_buf.lock().unwrap().clone();
+        let err: String = err.trim().chars().take(500).collect();
+        return Err(format!("转写失败：{err}"));
     }
     let json_path = out_base.with_extension("json");
     let text = std::fs::read_to_string(&json_path).map_err(|e| format!("读转写结果失败：{e}"))?;
@@ -340,6 +410,19 @@ mod tests {
         assert_eq!(ass_time(7000), "0:00:07.00");
         assert_eq!(ass_time(3_661_234), "1:01:01.23");
         assert_eq!(ass_escape("a{b}\\c"), "a(b)\\\\c");
+    }
+
+    #[test]
+    fn 解析_whisper_行的结束时间() {
+        assert_eq!(
+            parse_segment_end("[00:00:07.000 --> 00:00:10.500]  こんにちは"),
+            Some(10.5)
+        );
+        assert_eq!(
+            parse_segment_end("[01:02:03.250 --> 01:02:04.000]  x"),
+            Some(3724.0)
+        );
+        assert_eq!(parse_segment_end("whisper_init: nope"), None);
     }
 
     #[test]
