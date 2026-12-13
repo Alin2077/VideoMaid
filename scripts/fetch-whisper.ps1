@@ -1,4 +1,4 @@
-# 下载 whisper.cpp 的 Windows x64 构建，只取运行所需的几个文件（约 3.4MB）。
+﻿# 下载 whisper.cpp 的 Windows x64 构建，只取运行所需的几个文件（约 3.4MB）。
 # 与 fetch-mpv.ps1 同一套约定：固定 release、校验 SHA256、解压到 .tools/。
 $ErrorActionPreference = "Stop"
 
