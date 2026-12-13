@@ -33,6 +33,13 @@ jobs:
       - name: 准备 mpv
         run: powershell -ExecutionPolicy Bypass -File scripts/fetch-mpv.ps1
 
+      # 字幕功能要用的转写器与翻译运行时也是 bundle 资源，构建脚本会校验它们存在。
+      - name: 准备 whisper
+        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-whisper.ps1
+
+      - name: 准备 Python（翻译运行时）
+        run: powershell -ExecutionPolicy Bypass -File scripts/build-python.ps1
+
       - name: 安装前端依赖
         run: npm ci
 
