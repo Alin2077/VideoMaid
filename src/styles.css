@@ -374,3 +374,21 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 /* 版本号：首页底部与项目页顶栏各显示一处 */
 .start-footer { margin-top: 28px; text-align: center; font-size: 12px; }
 .library header .ver { font-variant-numeric: tabular-nums; }
+
+/* 关于 / 详情 */
+.about { display: flex; flex-direction: column; gap: 14px; }
+.about-sec { display: flex; flex-direction: column; gap: 2px; }
+.about-sec-title {
+  font-size: 12px; font-weight: 600; color: #b9b9c2;
+  padding: 4px 0; border-bottom: 1px solid #2f2f38; margin-bottom: 4px;
+}
+.about-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.about-label { flex: 0 0 76px; color: #8a8a93; font-size: 12px; }
+.about-value {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12.5px;
+}
+.about-value.mono { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; }
+.about-copy { flex: 0 0 auto; }
+.about-ops { display: flex; gap: 10px; flex-wrap: wrap; }
+.about-err { color: #ff9b9b; }

@@ -153,6 +153,33 @@ export interface AssetStatus {
   translateModelPath: string;
 }
 
+export interface AboutInfo {
+  appName: string;
+  appVersion: string;
+  tauriVersion: string;
+  osName: string;
+  osVersion: string;
+  arch: string;
+  cpu: string;
+  memory: string;
+  gpus: string[];
+  schemaVersion: number;
+  projectDb: string;
+  indexDb: string;
+  logPath: string;
+  videos: number | null;
+  folders: number | null;
+  asrEngine: string;
+  asrModel: string;
+  translateEngine: string;
+  translateModel: string;
+  python: string;
+  mpv: string;
+  subtitleReady: boolean;
+  cudaReady: boolean;
+  repo: string;
+}
+
 export interface PlayLogRow {
   id: number;
   opened_at: number;
@@ -278,6 +305,7 @@ export const api = {
   playerLogs: (videoId: number) => invoke<PlayLogRow[]>("player_logs", { videoId }),
   // —— 字幕 ——
   subtitleAssets: () => invoke<AssetStatus>("subtitle_assets"),
+  aboutInfo: () => invoke<AboutInfo>("about_info"),
   subtitleJob: (videoId: number) =>
     invoke<SubtitleJobStatus>("subtitle_job", { videoId }),
   subtitleList: (videoId: number) =>

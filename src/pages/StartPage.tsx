@@ -4,11 +4,13 @@ import { api, type ProjectRow, type RecentProject } from "../api";
 import { useCheckUpdate } from "../useUpdate";
 import { notify } from "../notify";
 import { appInfo } from "../version";
+import AboutDialog from "../components/AboutDialog";
 
 export default function StartPage({ onOpen }: { onOpen: (p: ProjectRow) => void }) {
   const [recent, setRecent] = useState<RecentProject[]>([]);
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState("");
+  const [aboutOpen, setAboutOpen] = useState(false);
   const { check, updating, progress } = useCheckUpdate();
 
   const refresh = async () => {
@@ -69,8 +71,17 @@ export default function StartPage({ onOpen }: { onOpen: (p: ProjectRow) => void 
           >
             {updating ? progress || "更新中…" : "检查更新"}
           </button>
+          <button
+            className="btn btn-ghost"
+            onClick={() => setAboutOpen(true)}
+            title="版本、数据库与字幕组件等信息"
+          >
+            关于
+          </button>
         </div>
       </div>
+
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
 
       <h2>最近项目</h2>
       <ul className="recent">

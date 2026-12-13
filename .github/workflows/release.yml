@@ -66,10 +66,8 @@ jobs:
           releaseName: 'videoMag ${{ github.ref_name }}'
           releaseBody: |
             ### 本次新增
-            - **显示软件版本号**：首页底部、项目页顶栏都会显示当前版本（如 v0.1.9），方便确认装的是哪一版。
-
-            ### 上一版（v0.1.8）修复
-            - 修复字幕生成失败（转写结果路径拼错）；首页两个按钮统一大小。
+            - **「关于 / 详情」页**：首页或顶栏点「关于」打开，展示应用版本、Tauri、系统 / CPU / 显卡、数据库版本、项目库 / 索引库 / 日志路径、字幕组件（转写引擎与模型、翻译引擎与模型、Python、mpv）、就绪状态等。每一项都能单独复制，也可一键「复制全部信息」，还能直接打开仓库。
+            - 版本号显示在首页底部与项目页顶栏。
 
             下载 Windows 安装包：`videoMag_${{ env.TAURI_VERSION }}_x64-setup.exe`
           includeUpdaterArtifacts: true

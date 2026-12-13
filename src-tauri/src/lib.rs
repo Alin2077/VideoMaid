@@ -1,3 +1,4 @@
+mod about;
 mod assets;
 mod db;
 mod folders;
@@ -817,6 +818,15 @@ fn subtitle_assets(app: tauri::AppHandle) -> assets::AssetStatus {
     assets::status(&app)
 }
 
+/// 「关于 / 详情」页数据：应用、系统、数据库、字幕组件、资产状态。
+#[tauri::command]
+fn about_info(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<about::AboutInfo, String> {
+    about::collect(&app, &state)
+}
+
 #[tauri::command]
 fn subtitle_job(
     state: State<'_, AppState>,
@@ -1409,6 +1419,7 @@ pub fn run() {
             player_attach,
             player_logs,
             subtitle_assets,
+            about_info,
             subtitle_job,
             subtitle_list,
             subtitle_generate,

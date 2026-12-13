@@ -20,6 +20,7 @@ import ScrollEdges from "../components/ScrollEdges";
 import { useConfirm } from "../components/Dialog";
 import { notify } from "../notify";
 import { appInfo } from "../version";
+import AboutDialog from "../components/AboutDialog";
 
 export const emptyParams = (): SearchParams => ({
   keywords: "",
@@ -64,6 +65,7 @@ export default function LibraryPage({
   const [params, setParams] = useState<SearchParams>(emptyParams());
   const [scanning, setScanning] = useState(false);
   const [version, setVersion] = useState("");
+  const [aboutOpen, setAboutOpen] = useState(false);
   // 垃圾箱视图：只看垃圾箱里的视频（目录树顶部「🗑 垃圾箱」节点）。
   const [trashMode, setTrashMode] = useState(false);
   // 自动更新（全局功能，启动页也有）：updating/progress 来自共享 hook。
@@ -491,6 +493,13 @@ export default function LibraryPage({
         <span className="muted ver" title="当前软件版本">
           v{version}
         </span>
+        <button
+          className="btn btn-ghost btn-sm"
+          onClick={() => setAboutOpen(true)}
+          title="关于：版本、数据库、字幕组件等"
+        >
+          关于
+        </button>
         <button className="btn" onClick={rescan} disabled={scanning}>
           {scanning ? "扫描中…" : "重新扫描"}
         </button>
@@ -613,6 +622,8 @@ export default function LibraryPage({
       {tagMgrOpen && (
         <TagManager onClose={() => setTagMgrOpen(false)} onChanged={refreshListOnly} />
       )}
+
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
 
       {busy && (
         <div className="mask">
