@@ -53,7 +53,7 @@ export default function StartPage({ onOpen }: { onOpen: (p: ProjectRow) => void 
         <h1>videoMag</h1>
         <p className="muted tagline">本地视频库 —— 找片、整理、看片</p>
         <div className="start-actions">
-          <button className="btn btn-primary btn-lg" onClick={pick} disabled={busy}>
+          <button className="btn btn-primary" onClick={pick} disabled={busy}>
             {busy ? "扫描中…" : "选择文件夹"}
           </button>
           <button

@@ -191,6 +191,12 @@ fn extract_audio(app: &AppHandle, video: &Path, wav: &Path) -> Result<(), String
     Ok(())
 }
 
+/// whisper 的 `-of` 是把 `.json` **追加**在后面（`224.asr` → `224.asr.json`），
+/// 不能用 `with_extension`（会替换成 `224.json`，读不到文件）。
+fn whisper_json_path(out_base: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.json", out_base.display()))
+}
+
 /// 解析 whisper 输出行 `[00:07.000 --> 00:10.000]  文本` 的结束秒数。
 fn parse_segment_end(line: &str) -> Option<f64> {
     let b = line.find("-->")?;
@@ -276,7 +282,7 @@ fn transcribe(
         let err: String = err.trim().chars().take(500).collect();
         return Err(format!("转写失败：{err}"));
     }
-    let json_path = out_base.with_extension("json");
+    let json_path = whisper_json_path(out_base);
     let text = std::fs::read_to_string(&json_path).map_err(|e| format!("读转写结果失败：{e}"))?;
     let value: serde_json::Value =
         serde_json::from_str(&text).map_err(|e| format!("解析转写结果失败：{e}"))?;
@@ -425,6 +431,14 @@ mod tests {
         assert_eq!(ass_time(7000), "0:00:07.00");
         assert_eq!(ass_time(3_661_234), "1:01:01.23");
         assert_eq!(ass_escape("a{b}\\c"), "a(b)\\\\c");
+    }
+
+    #[test]
+    fn whisper_输出路径是追加_json() {
+        assert_eq!(
+            whisper_json_path(Path::new("/tmp/224.asr")),
+            PathBuf::from("/tmp/224.asr.json")
+        );
     }
 
     #[test]
