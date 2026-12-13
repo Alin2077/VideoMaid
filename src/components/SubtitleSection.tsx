@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, type AssetStatus, type SubtitleJobStatus } from "../api";
 import { useConfirm } from "./Dialog";
@@ -21,6 +21,17 @@ export default function SubtitleSection({
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const confirm = useConfirm();
+  // 进度通知限流：转写每秒都有进度，别把通知刷爆。
+  const lastToast = useRef(0);
+  const lastStage = useRef("");
+
+  const STAGE_LABEL: Record<string, string> = {
+    assets: "准备组件与模型",
+    extract: "提取音频",
+    transcribe: "语音转写",
+    translate: "翻译字幕",
+    export: "生成字幕文件",
+  };
 
   const refresh = async () => {
     try {
@@ -43,10 +54,14 @@ export default function SubtitleSection({
       (e) => {
         if (e.payload.videoId !== videoId) return;
         const { stage, progress, message } = e.payload;
+        const key = `subtitle:${videoId}`;
         if (stage === "done" || stage === "failed") {
           void refresh();
-          if (stage === "failed") notify.error(message, "字幕生成失败");
-          else notify.success("字幕生成完成");
+          if (stage === "failed") {
+            notify.progressDone(message, key, "error", "字幕生成失败");
+          } else {
+            notify.progressDone("字幕生成完成", key, "success");
+          }
           if (stage === "done" && currentVideoId === videoId) {
             api
               .subtitleExport(videoId)
@@ -71,6 +86,16 @@ export default function SubtitleSection({
                   updatedAt: 0,
                 },
           );
+          const now = Date.now();
+          if (now - lastToast.current > 1500 || stage !== lastStage.current) {
+            lastToast.current = now;
+            lastStage.current = stage;
+            notify.progress(
+              `${STAGE_LABEL[stage] ?? "处理中"} ${progress}%`,
+              key,
+              "字幕生成中",
+            );
+          }
           setMsg(message);
         }
       },
@@ -166,9 +191,6 @@ export default function SubtitleSection({
               )}
             </div>
           </>
-        )}
-        {st?.status === "failed" && st.error && (
-          <span className="subtitle-err">{st.error}</span>
         )}
         {missing.length > 0 && !running && (
           <span className="muted">

@@ -236,6 +236,10 @@ fn transcribe(
         .arg("-oj")
         .arg("-of")
         .arg(out_base)
+        // 不把上一段文字当上下文：否则开头是音乐/静音时会一路「音楽」下去
+        // （实测整段 2.5 小时会全变成「(音楽)」）。关掉后每 30 秒窗口独立识别。
+        .arg("-mc")
+        .arg("0")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
