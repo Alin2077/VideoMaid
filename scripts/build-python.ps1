@@ -17,7 +17,16 @@ $ext = ".tools/_py_ext"
 Remove-Item -Recurse -Force $dst, $ext -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $ext | Out-Null
 
-Invoke-WebRequest -Uri $url -OutFile $tar
+# 已有正确压缩包就复用（网络抖动时不用每次重下 45MB）。
+$needDownload = $true
+if (Test-Path $tar) {
+    if ((Get-FileHash -Algorithm SHA256 $tar).Hash.ToLower() -eq $sha256) {
+        $needDownload = $false
+    }
+}
+if ($needDownload) {
+    Invoke-WebRequest -Uri $url -OutFile $tar
+}
 $got = (Get-FileHash -Algorithm SHA256 $tar).Hash.ToLower()
 if ($got -ne $sha256) {
     throw "Python 压缩包 SHA256 不符：$got"
