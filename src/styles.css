@@ -368,3 +368,12 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .folder-pick-row .meta { flex: 0 0 auto; font-size: 11px; color: #8a8a93; font-variant-numeric: tabular-nums; }
 .folder-pick-row .tag { flex: 0 0 auto; font-size: 11px; color: #8a8a93; }
 .folder-pick-row.root { font-weight: 600; }
+
+/* 详情页「字幕」区 */
+.subtitle-row { align-items: flex-start; }
+.subtitle-box { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.subtitle-ops { display: flex; gap: 6px; flex-wrap: wrap; }
+.subtitle-progress { display: flex; flex-direction: column; gap: 4px; }
+.subtitle-bar { height: 6px; border-radius: 3px; background: #2a2a30; overflow: hidden; }
+.subtitle-bar-fill { height: 100%; background: #4a7bb5; transition: width .2s; }
+.subtitle-err { color: #e06c75; font-size: 12px; }

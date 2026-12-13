@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::Connection;
 
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 
 /// 项目库：放在 `<根文件夹>/.videomag/library.db`，跟着视频文件夹走。
 pub const PROJECT_SCHEMA: &str = r#"
@@ -95,6 +95,33 @@ CREATE TABLE IF NOT EXISTS highlights (
   UNIQUE(video_id, time_key)
 );
 
+-- 字幕：一次生成产出一组带时间轴的句子。seq 保证顺序，播放时按 start/end 匹配当前时间。
+CREATE TABLE IF NOT EXISTS subtitles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL,
+  start_ms INTEGER NOT NULL,
+  end_ms INTEGER NOT NULL,
+  source_text TEXT NOT NULL,
+  translated_text TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  UNIQUE(video_id, seq)
+);
+
+-- 生成任务状态：让用户看到「生成中 x% / 完成 / 失败」并防止同一视频并发跑。
+CREATE TABLE IF NOT EXISTS subtitle_jobs (
+  video_id INTEGER PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'idle',
+  stage TEXT NOT NULL DEFAULT '',
+  progress INTEGER NOT NULL DEFAULT 0,
+  error TEXT NOT NULL DEFAULT '',
+  source_lang TEXT NOT NULL DEFAULT 'ja',
+  target_lang TEXT NOT NULL DEFAULT 'zh',
+  model TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_videos_folder ON videos(folder_id);
 CREATE INDEX IF NOT EXISTS idx_videos_rating ON videos(rating);
 CREATE INDEX IF NOT EXISTS idx_videos_last_opened ON videos(last_opened_at);
@@ -143,11 +170,12 @@ fn open_with(path: impl AsRef<Path>, schema: &str, version: i64) -> rusqlite::Re
     let current: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     let tables_ok: i64 = conn.query_row(
         "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN
-         ('projects','folders','videos','tags','video_tags','play_logs','highlights')",
+         ('projects','folders','videos','tags','video_tags','play_logs','highlights',
+          'subtitles','subtitle_jobs')",
         [],
         |r| r.get(0),
     )?;
-    if current < version || tables_ok < 7 {
+    if current < version || tables_ok < 9 {
         // 建表必须包在事务里：否则进程被中断时会留下「建了一半」的库。
         let tx = conn.unchecked_transaction()?;
         tx.execute_batch(schema)?;
@@ -257,7 +285,7 @@ mod tests {
         names.sort();
         assert_eq!(
             names,
-            vec!["categories", "folders", "highlights", "play_logs", "projects", "sqlite_sequence", "tags", "video_tags", "videos"]
+            vec!["categories", "folders", "highlights", "play_logs", "projects", "sqlite_sequence", "subtitle_jobs", "subtitles", "tags", "video_tags", "videos"]
         );
     }
 

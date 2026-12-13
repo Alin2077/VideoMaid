@@ -9,6 +9,7 @@ import {
 } from "../api";
 import TagAssignDialog, { type TagAssignPlan } from "./TagAssignDialog";
 import FolderPickDialog from "./FolderPickDialog";
+import SubtitleSection from "./SubtitleSection";
 import { reportError } from "../errors";
 
 export default function VideoDetail({
@@ -423,6 +424,8 @@ export default function VideoDetail({
           </button>
         </div>
       )}
+
+      {!trashed && <SubtitleSection videoId={video.id} currentVideoId={currentVideoId} />}
 
       <div className="row">
         <span>垃圾箱</span>

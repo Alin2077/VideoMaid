@@ -1,3 +1,4 @@
+mod assets;
 mod db;
 mod folders;
 mod highlights;
@@ -7,6 +8,8 @@ mod mpv;
 mod player;
 mod query;
 mod scanner;
+mod subtitle;
+mod subtitle_pipeline;
 mod tags;
 mod trash;
 
@@ -64,7 +67,7 @@ pub fn project_db_path(root: &PathBuf) -> PathBuf {
 /// 读 Windows 系统代理（WinINET，注册表 HKCU Internet Settings）。
 /// 供 updater 使用：reqwest 默认不读系统代理，直连 GitHub 失败时可借此走代理。
 #[cfg(windows)]
-fn windows_system_proxy() -> Option<String> {
+pub(crate) fn windows_system_proxy() -> Option<String> {
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
@@ -102,7 +105,7 @@ fn system_proxy() -> Option<String> {
     }
 }
 
-fn require_root(state: &State<AppState>) -> Result<PathBuf, String> {
+pub(crate) fn require_root(state: &State<AppState>) -> Result<PathBuf, String> {
     state
         .root
         .lock()
@@ -113,7 +116,7 @@ fn require_root(state: &State<AppState>) -> Result<PathBuf, String> {
 
 /// 当前项目的 id。库里可能同时存在多个项目（例如根文件夹被改名后又以路径形式打开），
 /// 查询一律按 project_id 过滤。
-fn require_project_id(state: &State<AppState>) -> Result<i64, String> {
+pub(crate) fn require_project_id(state: &State<AppState>) -> Result<i64, String> {
     state
         .project_id
         .lock()
@@ -807,6 +810,93 @@ fn player_speed(player: State<'_, Arc<player::Player>>, speed: f64) -> Result<()
     Ok(())
 }
 
+// —— 字幕：生成（后台）、查询、删除、导出，以及播放时加载/关闭 ——
+
+#[tauri::command]
+fn subtitle_assets(app: tauri::AppHandle) -> assets::AssetStatus {
+    assets::status(&app)
+}
+
+#[tauri::command]
+fn subtitle_job(
+    state: State<'_, AppState>,
+    video_id: i64,
+) -> Result<subtitle::JobStatus, String> {
+    let root = require_root(&state)?;
+    let conn = db::open_project_db(project_db_path(&root)).map_err(|e| e.to_string())?;
+    subtitle::job_status(&conn, video_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn subtitle_list(
+    state: State<'_, AppState>,
+    video_id: i64,
+) -> Result<Vec<subtitle::Segment>, String> {
+    let root = require_root(&state)?;
+    let conn = db::open_project_db(project_db_path(&root)).map_err(|e| e.to_string())?;
+    subtitle::list_segments(&conn, video_id).map_err(|e| e.to_string())
+}
+
+/// 启动字幕生成。立刻返回，进度走 `subtitle-progress` 事件。
+#[tauri::command]
+fn subtitle_generate(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    video_id: i64,
+    source_lang: Option<String>,
+    target_lang: Option<String>,
+) -> Result<(), String> {
+    let root = require_root(&state)?;
+    let conn = db::open_project_db(project_db_path(&root)).map_err(|e| e.to_string())?;
+    let st = subtitle::job_status(&conn, video_id).map_err(|e| e.to_string())?;
+    if st.status == "running" {
+        return Err("这个视频正在生成字幕".into());
+    }
+    let src = source_lang.unwrap_or_else(|| "ja".to_string());
+    let tgt = target_lang.unwrap_or_else(|| "zh".to_string());
+    subtitle_pipeline::spawn(app, video_id, src, tgt);
+    Ok(())
+}
+
+#[tauri::command]
+fn subtitle_clear(state: State<'_, AppState>, video_id: i64) -> Result<(), String> {
+    let root = require_root(&state)?;
+    let conn = db::open_project_db(project_db_path(&root)).map_err(|e| e.to_string())?;
+    subtitle::clear_video(&conn, video_id).map_err(|e| e.to_string())
+}
+
+/// 把库里的字幕写成 .ass 并返回路径，供播放时 sub-add。
+#[tauri::command]
+fn subtitle_export(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    video_id: i64,
+) -> Result<String, String> {
+    let root = require_root(&state)?;
+    let conn = db::open_project_db(project_db_path(&root)).map_err(|e| e.to_string())?;
+    let segs = subtitle::list_segments(&conn, video_id).map_err(|e| e.to_string())?;
+    if segs.is_empty() {
+        return Err("这个视频还没有字幕".into());
+    }
+    let path = assets::subtitle_export_path(&app, video_id)?;
+    subtitle_pipeline::write_ass(&path, &segs)?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn player_sub_add(
+    player: State<'_, Arc<player::Player>>,
+    path: String,
+) -> Result<(), String> {
+    player::sub_add(&player, &path)
+}
+
+#[tauri::command]
+fn player_sub_disable(player: State<'_, Arc<player::Player>>) -> Result<(), String> {
+    player::sub_disable(&player);
+    Ok(())
+}
+
 #[tauri::command(async)]
 fn player_close(app: tauri::AppHandle, player: State<'_, Arc<player::Player>>) -> Result<(), String> {
     player::close_video(&app, &player);
@@ -1316,7 +1406,15 @@ pub fn run() {
             player_state,
             player_detach,
             player_attach,
-            player_logs
+            player_logs,
+            subtitle_assets,
+            subtitle_job,
+            subtitle_list,
+            subtitle_generate,
+            subtitle_clear,
+            subtitle_export,
+            player_sub_add,
+            player_sub_disable
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

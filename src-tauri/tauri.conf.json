@@ -28,7 +28,13 @@
     "resources": {
       "../.tools/mpv/mpv.exe": "mpv/mpv.exe",
       "../.tools/mpv/mpv.com": "mpv/mpv.com",
-      "../.tools/mpv/d3dcompiler_43.dll": "mpv/d3dcompiler_43.dll"
+      "../.tools/mpv/d3dcompiler_43.dll": "mpv/d3dcompiler_43.dll",
+      "../.tools/whisper/whisper-cli.exe": "whisper/whisper-cli.exe",
+      "../.tools/whisper/whisper.dll": "whisper/whisper.dll",
+      "../.tools/whisper/ggml.dll": "whisper/ggml.dll",
+      "../.tools/whisper/ggml-base.dll": "whisper/ggml-base.dll",
+      "../.tools/whisper/ggml-cpu-x64.dll": "whisper/ggml-cpu-x64.dll",
+      "../.tools/python": "python"
     },
     "icon": [
       "icons/32x32.png",

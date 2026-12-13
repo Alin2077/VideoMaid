@@ -271,6 +271,29 @@ export default function PlayerPane({
       });
   }, [currentVideoId, mode, report, onChanged]);
 
+  // 有字幕的视频：把生成的 .ass 加载进 mpv 叠在画面上；没有则关掉上一条视频的字幕。
+  useEffect(() => {
+    if (currentVideoId == null) return;
+    let alive = true;
+    api
+      .subtitleJob(currentVideoId)
+      .then((st) => {
+        if (!alive) return;
+        if (st.hasSubtitles) {
+          api
+            .subtitleExport(currentVideoId)
+            .then((p) => api.playerSubAdd(p))
+            .catch((e) => reportError("加载字幕失败", e));
+        } else {
+          api.playerSubDisable().catch(() => undefined);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [currentVideoId]);
+
   // 画面换窗口时重新对一次齐。独立窗口是「藏起来复用」的，重新显示时尺寸没变，
   // 不会有 resize 事件来触发 report，所以必须在这里主动补一次，
   // 否则画面会铺满整窗、盖住控制条。
@@ -352,6 +375,7 @@ export default function PlayerPane({
   // 关闭：必须通知后端结算（settle + 停 mpv），否则视频会继续后台播放、
   // 日志永远不会写 closed_at。后端失败也要清空前端状态。
   const handleClose = async () => {
+    api.playerSubDisable().catch(() => undefined);
     await api.playerClose().catch(() => undefined);
     onEnded();
     onChanged?.();

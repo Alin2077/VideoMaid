@@ -234,7 +234,7 @@ unsafe fn create_host_window(parent: Hwnd) -> Result<Hwnd, String> {
 }
 
 /// 按顺序解析 mpv.exe：环境变量 -> 打包资源目录 -> 开发期 .tools。
-fn mpv_path(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn mpv_path(app: &AppHandle) -> Result<PathBuf, String> {
     if let Ok(p) = std::env::var("VIDEOMAG_MPV") {
         return Ok(PathBuf::from(p));
     }

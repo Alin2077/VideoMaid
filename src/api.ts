@@ -119,6 +119,38 @@ export interface PlayerState {
   detached: boolean;
 }
 
+export interface SubtitleSegment {
+  seq: number;
+  startMs: number;
+  endMs: number;
+  sourceText: string;
+  translatedText: string;
+}
+
+/** 字幕生成任务状态。status: idle / running / done / failed。 */
+export interface SubtitleJobStatus {
+  videoId: number;
+  status: "idle" | "running" | "done" | "failed";
+  stage: string;
+  progress: number;
+  error: string;
+  sourceLang: string;
+  targetLang: string;
+  model: string;
+  hasSubtitles: boolean;
+  count: number;
+  updatedAt: number;
+}
+
+export interface AssetStatus {
+  whisper: boolean;
+  python: boolean;
+  asrModel: boolean;
+  translateModel: boolean;
+  asrModelPath: string;
+  translateModelPath: string;
+}
+
 export interface PlayLogRow {
   id: number;
   opened_at: number;
@@ -242,6 +274,21 @@ export const api = {
   /** 把画面收回主窗口，并关掉独立窗口。 */
   playerAttach: () => invoke<void>("player_attach"),
   playerLogs: (videoId: number) => invoke<PlayLogRow[]>("player_logs", { videoId }),
+  // —— 字幕 ——
+  subtitleAssets: () => invoke<AssetStatus>("subtitle_assets"),
+  subtitleJob: (videoId: number) =>
+    invoke<SubtitleJobStatus>("subtitle_job", { videoId }),
+  subtitleList: (videoId: number) =>
+    invoke<SubtitleSegment[]>("subtitle_list", { videoId }),
+  /** 启动生成（后台跑，进度走 subtitle-progress 事件）。 */
+  subtitleGenerate: (videoId: number, sourceLang?: string, targetLang?: string) =>
+    invoke<void>("subtitle_generate", { videoId, sourceLang, targetLang }),
+  subtitleClear: (videoId: number) => invoke<void>("subtitle_clear", { videoId }),
+  /** 把库里的字幕写成 .ass 并返回路径。 */
+  subtitleExport: (videoId: number) =>
+    invoke<string>("subtitle_export", { videoId }),
+  playerSubAdd: (path: string) => invoke<void>("player_sub_add", { path }),
+  playerSubDisable: () => invoke<void>("player_sub_disable"),
 };
 
 export function formatSize(bytes: number): string {

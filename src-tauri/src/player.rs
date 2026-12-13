@@ -552,6 +552,17 @@ pub fn speed(player: &Player, s: f64) {
     let _ = player.mpv.command(json!(["set_property", "speed", s]));
 }
 
+/// 加载外部字幕（.ass/.srt）并立即选中。字幕由 subtitle_pipeline 生成。
+pub fn sub_add(player: &Player, path: &str) -> Result<(), String> {
+    player.mpv.command(json!(["sub-add", path, "select"]))
+}
+
+/// 关闭字幕显示（切视频时清掉上一条视频生成的字幕）。
+/// 用 sid=no 而不是 sub-remove：拿不到 track id 时这是最稳的关闭方式。
+pub fn sub_disable(player: &Player) {
+    let _ = player.mpv.command(json!(["set_property", "sid", "no"]));
+}
+
 /// 关闭当前视频：先结算，再让 mpv 停止，最后清空 session。
 pub fn close_video(app: &AppHandle, player: &Player) {
     settle(app, player);
