@@ -15,13 +15,23 @@ export function useCheckUpdate() {
   const check = useCallback(
     async (opts: { manual: boolean; notify: (msg: string) => void }) => {
       if (updating) return;
-      let u;
-      try {
-        // 直连 GitHub 失败时，借 Windows 系统代理（reqwest 默认不读 WinINET）。
-        const proxy = await api.systemProxy().catch(() => null);
-        u = await updater.check(proxy ?? undefined);
-      } catch (e) {
-        if (opts.manual) opts.notify(`检查更新失败：${String(e)}`);
+      // 先走系统代理，失败再直连；两条路都试一次。国内直连 GitHub 不稳，
+      // 代理偶尔也会返回截断/错误页（表现为 「error decoding response body」），
+      // 任何一条通就能拿到清单。
+      const proxy = await api.systemProxy().catch(() => null);
+      let u: Awaited<ReturnType<typeof updater.check>> | undefined;
+      let lastErr: unknown;
+      for (const p of proxy ? [proxy, undefined] : [undefined, proxy]) {
+        try {
+          u = await updater.check(p);
+          lastErr = undefined;
+          break;
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      if (u === undefined && lastErr !== undefined) {
+        if (opts.manual) opts.notify(`检查更新失败：${String(lastErr)}`);
         return;
       }
       if (!u) {
