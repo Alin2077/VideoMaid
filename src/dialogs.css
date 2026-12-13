@@ -107,3 +107,62 @@
 }
 .spinner { width: 16px; height: 16px; border: 2px solid #4a7bb5; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ============================================================
+   全局通知 toast（notify.tsx 专用；唯一的 toast 样式来源）
+   ------------------------------------------------------------
+   容器：.toast-stack（右上角堆叠，最多 5 条）
+   条目：.toast + 变体 .toast-info / -success / -warn / -error
+   结构：.toast-head（标题 + 关闭）/ .toast-body（正文）/ .toast-ops（显示全文 / 复制）
+   正文超过 200 字或 4 行时折叠成「显示全文」，各变体只换左侧色条与标题色。
+   ============================================================ */
+.toast-stack {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 440px;
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #26262e;
+  border: 1px solid #3a3a44;
+  border-left-width: 3px;
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  animation: toast-in 0.18s ease;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+.toast-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.toast-title { font-size: 13px; }
+.toast-x {
+  background: none; border: none; padding: 0 2px; line-height: 1;
+  color: #8a8a93; font-size: 16px; cursor: pointer;
+}
+.toast-x:hover { color: #e6e6e6; }
+.toast-body {
+  font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+  max-height: 40vh; overflow: auto;
+}
+.toast-ops { display: flex; gap: 12px; }
+.toast-btn { background: none; border: none; padding: 0; color: #7fb0e8; font-size: 12px; cursor: pointer; }
+.toast-btn:hover { text-decoration: underline; }
+
+.toast-info { border-left-color: #4a7bb5; }
+.toast-success { border-left-color: #4caf6d; }
+.toast-success .toast-title { color: #7fd699; }
+.toast-warn { border-left-color: #e8b93f; }
+.toast-warn .toast-title { color: #e8b93f; }
+.toast-error { border-left-color: #ff6b6b; }
+.toast-error .toast-title { color: #ff9b9b; }

@@ -65,12 +65,9 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: 'videoMag ${{ github.ref_name }}'
           releaseBody: |
-            ### 本次新增
-            - **字幕支持 NVIDIA GPU 加速**：检测到 N 卡时，首次生成会下载 GPU 加速组件（约 735MB），转写约快 5 倍（2 小时视频约 3–4 分钟，此前约 19 分钟）。没有 N 卡、或选「先用 CPU」时仍走 CPU。
-            - 字幕面板会显示 GPU 状态；转写进度实时可见。
-
-            ### 说明
-            - 字幕为「日语原文 + 中文翻译」双语，播放时叠在画面上（不嵌入视频），全本地模型、离线可用。
+            ### 本次改进
+            - **首页重做**：主操作区更清爽，「选择文件夹 / 检查更新」不再挤在一起；最近项目改成卡片列表。
+            - **反馈改为通知弹窗**：检查更新、移动文件夹、改名、删除、重新扫描等结果都走右上角通知（含成功/失败/警告样式）；内容过长自动折叠成「显示全文」，并带「复制内容」按钮。
 
             下载 Windows 安装包：`videoMag_${{ env.TAURI_VERSION }}_x64-setup.exe`
           includeUpdaterArtifacts: true

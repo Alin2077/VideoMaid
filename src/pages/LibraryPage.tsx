@@ -18,6 +18,7 @@ import PlayerPane from "../components/PlayerPane";
 import TagManager from "../components/TagManager";
 import ScrollEdges from "../components/ScrollEdges";
 import { useConfirm } from "../components/Dialog";
+import { notify } from "../notify";
 
 export const emptyParams = (): SearchParams => ({
   keywords: "",
@@ -61,7 +62,6 @@ export default function LibraryPage({
   const [activeFolder, setActiveFolder] = useState<number | null>(null);
   const [params, setParams] = useState<SearchParams>(emptyParams());
   const [scanning, setScanning] = useState(false);
-  const [notice, setNotice] = useState("");
   // 垃圾箱视图：只看垃圾箱里的视频（目录树顶部「🗑 垃圾箱」节点）。
   const [trashMode, setTrashMode] = useState(false);
   // 自动更新（全局功能，启动页也有）：updating/progress 来自共享 hook。
@@ -174,8 +174,8 @@ export default function LibraryPage({
   };
 
   useEffect(() => {
-    load().catch((e) => setNotice(String(e)));
-    checkForUpdate({ manual: false, notify: setNotice });
+    load().catch((e) => notify.error(String(e), "读取项目失败"));
+    checkForUpdate({ manual: false, notify: (m) => notify.info(m) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -205,7 +205,7 @@ export default function LibraryPage({
     });
     if (!ok) return;
     const r = await api.deleteFolder(folder.id).catch((e) => {
-      setNotice(String(e));
+      notify.error(String(e), "删除文件夹失败");
       return null;
     });
     if (!r) return;
@@ -222,7 +222,6 @@ export default function LibraryPage({
 
   const rescan = async () => {
     setScanning(true);
-    setNotice("");
     try {
       const s: ScanStats = await api.rescan();
       await load();
@@ -234,9 +233,9 @@ export default function LibraryPage({
       if (s.expired_trash > 0) {
         parts.push(`自动清理了 ${s.expired_trash} 个过期垃圾箱视频`);
       }
-      if (parts.length > 0) setNotice(parts.join("；"));
+      if (parts.length > 0) notify.info(parts.join("；"), "重新扫描完成");
     } catch (e) {
-      setNotice(String(e));
+      notify.error(String(e), "重新扫描失败");
     } finally {
       setScanning(false);
     }
@@ -249,7 +248,7 @@ export default function LibraryPage({
       okLabel: "删除",
     });
     if (!ok) return;
-    await api.purgeMissing().catch((e) => setNotice(String(e)));
+    await api.purgeMissing().catch((e) => notify.error(String(e), "清理已丢失项失败"));
     // 被清理掉的视频可能正是右栏当前显示的那条，直接清空详情。
     setDetail(null);
     await rescan();
@@ -347,7 +346,7 @@ export default function LibraryPage({
     setDetail(null);
     setReloadTick((t) => t + 1);
     await load();
-    setNotice("已放入垃圾箱");
+    notify.success("已放入垃圾箱");
   };
 
   // 从垃圾箱还原。
@@ -356,7 +355,7 @@ export default function LibraryPage({
     setDetail(null);
     setReloadTick((t) => t + 1);
     await load();
-    setNotice("已还原");
+    notify.success("已还原");
   };
 
   // 彻底删除（含二次确认）。正在播它的话后端会先结算停播。
@@ -374,7 +373,7 @@ export default function LibraryPage({
     setDetail(null);
     setReloadTick((t) => t + 1);
     await load();
-    setNotice("已彻底删除");
+    notify.success("已彻底删除");
   };
 
   // 详情里的「播放此视频」：先把正在播的结算掉（累计时长、续播位置落库）再停，
@@ -386,7 +385,7 @@ export default function LibraryPage({
 
   const playDetailVideo = async (id: number) => {
     if (currentVideoId != null && currentVideoId !== id) {
-      await api.playerClose().catch((e) => setNotice(String(e)));
+      await api.playerClose().catch((e) => notify.error(String(e), "停止播放失败"));
       setCurrentVideoId(null);
       // mpv 的 pause 属性跨 loadfile 保留：刚才是暂停的话先恢复成「不暂停」，
       // 否则新视频会一上来就是暂停状态。
@@ -415,7 +414,7 @@ export default function LibraryPage({
       }
       setDetail(list.find((v) => v.id === id) ?? null);
     } catch (e) {
-      setNotice(String(e));
+      notify.error(String(e), "刷新详情失败");
     }
   };
 
@@ -491,7 +490,7 @@ export default function LibraryPage({
         <button className="btn btn-danger" onClick={purge}>清理已丢失项</button>
         <button
           className="btn"
-          onClick={() => checkForUpdate({ manual: true, notify: setNotice })}
+          onClick={() => checkForUpdate({ manual: true, notify: (m) => notify.info(m) })}
           disabled={updating}
           title="检查是否有新版本"
         >
@@ -510,7 +509,6 @@ export default function LibraryPage({
           reloadTick={reloadTick}
         />
       )}
-      {notice && <div className="notice">{notice}</div>}
       <div className="body" ref={bodyRef}>
         <aside className="col-tree" style={{ width: widths.tree }}>
           <div className="col-tree-scroll" ref={treeScrollRef}>

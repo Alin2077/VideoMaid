@@ -11,6 +11,7 @@ import TagAssignDialog, { type TagAssignPlan } from "./TagAssignDialog";
 import FolderPickDialog from "./FolderPickDialog";
 import SubtitleSection from "./SubtitleSection";
 import { reportError } from "../errors";
+import { notify } from "../notify";
 
 export default function VideoDetail({
   video,
@@ -59,7 +60,6 @@ export default function VideoDetail({
   // 「移动到…」的目录选择弹窗。
   const [moveOpen, setMoveOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
   const [switching, setSwitching] = useState(false);
   // 高能点只显示个数（完整列表在播放页）。null = 还没查到。
   const [markCount, setMarkCount] = useState<number | null>(null);
@@ -68,7 +68,6 @@ export default function VideoDetail({
     setEditing(false);
     setNoteEditing(false);
     setMoveOpen(false);
-    setMsg("");
   }, [video?.id]);
 
   useEffect(() => {
@@ -94,12 +93,11 @@ export default function VideoDetail({
 
   const run = async (fn: () => Promise<void>, okMsg: string) => {
     setBusy(true);
-    setMsg("");
     try {
       await fn();
-      setMsg(okMsg);
+      notify.success(okMsg);
     } catch (e) {
-      setMsg(String(e));
+      notify.error(String(e));
     } finally {
       setBusy(false);
       setTick((t) => t + 1);
@@ -124,11 +122,10 @@ export default function VideoDetail({
   const playThis = async () => {
     if (switching || video.id === currentVideoId) return;
     setSwitching(true);
-    setMsg("");
     try {
       await onPlayThis(video.id);
     } catch (e) {
-      setMsg(String(e));
+      notify.error(String(e));
     } finally {
       setSwitching(false);
       setTick((t) => t + 1);
@@ -142,13 +139,12 @@ export default function VideoDetail({
       return;
     }
     setBusy(true);
-    setMsg("");
     try {
       const finalName = await onRename(video.id, v);
       setEditing(false);
-      setMsg(`已改名为「${finalName}」`);
+      notify.success(`已改名为「${finalName}」`);
     } catch (e) {
-      setMsg(String(e));
+      notify.error(String(e));
     } finally {
       setBusy(false);
       setTick((t) => t + 1);
@@ -157,7 +153,6 @@ export default function VideoDetail({
 
   const startNoteEdit = () => {
     setNoteDraft(video.note);
-    setMsg("");
     setNoteEditing(true);
   };
 
@@ -165,16 +160,15 @@ export default function VideoDetail({
 
   const saveNote = async () => {
     setBusy(true);
-    setMsg("");
     try {
       // 后端会 trim/截断，返回的才是落库文本；仍走 onChanged 让父组件刷新详情。
       await api.setNote(video.id, noteDraft);
       setNoteEditing(false);
       await onChanged(video.id);
-      setMsg("简介已保存");
+      notify.success("简介已保存");
     } catch (e) {
       // 失败时保持编辑态，草稿还在，用户不用重打。
-      setMsg(String(e));
+      notify.error(String(e));
     } finally {
       setBusy(false);
       setTick((t) => t + 1);
@@ -227,8 +221,7 @@ export default function VideoDetail({
                 className="btn btn-sm"
                 onClick={() => {
                   setNameDraft(video.file_name);
-                  setMsg("");
-                  setEditing(true);
+                                setEditing(true);
                 }}
               >
                 改名
@@ -352,12 +345,11 @@ export default function VideoDetail({
           onPick={async (folderId) => {
             setMoveOpen(false);
             setBusy(true);
-            setMsg("");
-            try {
+                    try {
               await onMoveToFolder(video.id, folderId);
-              setMsg("已移动");
+              notify.success("已移动");
             } catch (e) {
-              setMsg(String(e));
+              notify.error(String(e));
             } finally {
               setBusy(false);
               setTick((t) => t + 1);
@@ -397,12 +389,11 @@ export default function VideoDetail({
             }
             onClick={async () => {
               setBusy(true);
-              setMsg("");
-              try {
+                        try {
                 await onMoveUp(video.id);
-                setMsg("已移动到上一层");
+                notify.success("已移动到上一层");
               } catch (e) {
-                setMsg(String(e));
+                notify.error(String(e));
               } finally {
                 setBusy(false);
                 setTick((t) => t + 1);
@@ -416,8 +407,7 @@ export default function VideoDetail({
             disabled={busy}
             title="把这个视频移动到任意文件夹"
             onClick={() => {
-              setMsg("");
-              setMoveOpen(true);
+                        setMoveOpen(true);
             }}
           >
             📁 移动到…
@@ -466,7 +456,6 @@ export default function VideoDetail({
         </div>
       )}
 
-      {msg && <div className="video-detail-msg">{msg}</div>}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, type AssetStatus, type SubtitleJobStatus } from "../api";
 import { useConfirm } from "./Dialog";
+import { notify } from "../notify";
 
 /**
  * 详情页里的「字幕」区：生成（后台）、看进度、删除。
@@ -31,7 +32,6 @@ export default function SubtitleSection({
 
   useEffect(() => {
     setSt(null);
-    setMsg("");
     void refresh();
     api.subtitleAssets().then(setAssets).catch(() => undefined);
   }, [videoId]);
@@ -45,7 +45,8 @@ export default function SubtitleSection({
         const { stage, progress, message } = e.payload;
         if (stage === "done" || stage === "failed") {
           void refresh();
-          setMsg(stage === "failed" ? message : "生成完成");
+          if (stage === "failed") notify.error(message, "字幕生成失败");
+          else notify.success("字幕生成完成");
           if (stage === "done" && currentVideoId === videoId) {
             api
               .subtitleExport(videoId)
@@ -90,7 +91,6 @@ export default function SubtitleSection({
 
   const generate = async () => {
     setBusy(true);
-    setMsg("");
     // 有 N 卡但还没装 GPU 加速：先问用户要不要下（735MB，约 5 倍速）。
     let forceCpu = false;
     if (assets?.nvidia && !assets?.cudaReady) {
@@ -106,9 +106,9 @@ export default function SubtitleSection({
     }
     try {
       await api.subtitleGenerate(videoId, "ja", "zh", forceCpu);
-      setMsg("已开始生成");
+      notify.info("已开始生成，进度见下方");
     } catch (e) {
-      setMsg(String(e));
+      notify.error(String(e), "无法开始生成");
     } finally {
       setBusy(false);
       void refresh();
@@ -117,12 +117,11 @@ export default function SubtitleSection({
 
   const remove = async () => {
     setBusy(true);
-    setMsg("");
     try {
       await api.subtitleClear(videoId);
-      setMsg("已删除字幕");
+      notify.success("已删除字幕");
     } catch (e) {
-      setMsg(String(e));
+      notify.error(String(e), "删除字幕失败");
     } finally {
       setBusy(false);
       void refresh();
@@ -171,7 +170,6 @@ export default function SubtitleSection({
         {st?.status === "failed" && st.error && (
           <span className="subtitle-err">{st.error}</span>
         )}
-        {msg && !running && <span className="muted">{msg}</span>}
         {missing.length > 0 && !running && (
           <span className="muted">
             首次生成会准备：{missing.join("、")}

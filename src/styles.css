@@ -12,38 +12,31 @@ button { font: inherit; cursor: pointer; }
 .error-page h1 { margin: 0; font-size: 18px; }
 .error-detail { max-height: 240px; overflow: auto; margin: 0; padding: 10px; background: #141418; border: 1px solid #34343c; border-radius: 6px; color: #ff9b9b; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
 .error-actions { display: flex; gap: 8px; }
-.notice { padding: 6px 12px; background: #2a2a30; font-size: 12px; }
+/* 操作结果提示统一走全局通知（notify.tsx），页面里不再内联结果文字。 */
 
-/* 全局错误 toast（errors.ts 动态插入）：右上角短暂提示，不占布局。 */
-#app-toast {
-  position: fixed;
-  top: 16px;
-  right: 16px;
-  z-index: 9999;
-  max-width: 420px;
-  padding: 10px 14px;
-  background: #3a2020;
-  border: 1px solid #ff6b6b;
-  border-radius: 6px;
-  color: #ffd7d7;
-  font-size: 13px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-  opacity: 0;
-  transform: translateY(-6px);
-  pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.18s ease;
+/* 首页：居中的主卡 + 最近项目卡片列表 */
+.start { max-width: 720px; margin: 6vh auto; padding: 32px 24px; }
+.start-hero {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  gap: 8px; padding: 30px 24px; margin-bottom: 26px;
+  background: linear-gradient(180deg, #23232b, #1d1d23);
+  border: 1px solid #2f2f38; border-radius: 16px;
 }
-#app-toast.show { opacity: 1; transform: translateY(0); }
-
-.start { max-width: 720px; margin: 8vh auto; padding: 24px; }
-.start h1 { margin: 0 0 4px; }
-.start .btn-primary { margin: 16px 0; }
-.recent { list-style: none; padding: 0; }
-.recent li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #2a2a30; }
+.start-logo {
+  width: 64px; height: 64px; border-radius: 16px; display: grid; place-items: center;
+  font-size: 32px; background: linear-gradient(135deg, #2f4a6b, #4a7bb5);
+  box-shadow: 0 6px 18px rgba(74, 123, 181, 0.3);
+}
+.start-hero h1 { margin: 0; font-size: 28px; letter-spacing: 0.5px; }
+.start-hero .tagline { margin: 0; }
+.start-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 14px; }
+.start h2 { font-size: 14px; color: #b9b9c2; margin: 2px 0 10px; font-weight: 600; }
+.recent { list-style: none; padding: 0; display: grid; gap: 8px; }
+.recent li { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 4px; background: #202027; border: 1px solid #2c2c34; border-radius: 10px; }
+.recent li:hover { border-color: #3d5a7d; }
 .recent li.dead b { color: #ff6b6b; }
 .recent .btn-link { flex: 1; }
+.recent li.muted { display: block; background: none; border: 1px dashed #2c2c34; padding: 16px; text-align: center; }
 
 .library { display: flex; flex-direction: column; height: 100%; }
 .library > header { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: #232329; }
