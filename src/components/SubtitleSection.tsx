@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, type AssetStatus, type SubtitleJobStatus } from "../api";
+import { useConfirm } from "./Dialog";
 
 /**
  * 详情页里的「字幕」区：生成（后台）、看进度、删除。
@@ -18,6 +19,7 @@ export default function SubtitleSection({
   const [assets, setAssets] = useState<AssetStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const confirm = useConfirm();
 
   const refresh = async () => {
     try {
@@ -80,7 +82,7 @@ export default function SubtitleSection({
   const running = st?.status === "running";
   const missing: string[] = [];
   if (assets) {
-    if (!assets.whisper) missing.push("转写器");
+    if (!assets.whisper && !assets.nvidia) missing.push("转写器");
     if (!assets.python) missing.push("翻译运行时");
     if (!assets.asrModel) missing.push("转写模型");
     if (!assets.translateModel) missing.push("翻译模型");
@@ -89,8 +91,21 @@ export default function SubtitleSection({
   const generate = async () => {
     setBusy(true);
     setMsg("");
+    // 有 N 卡但还没装 GPU 加速：先问用户要不要下（735MB，约 5 倍速）。
+    let forceCpu = false;
+    if (assets?.nvidia && !assets?.cudaReady) {
+      const ok = await confirm({
+        title: "启用 GPU 加速？",
+        body:
+          "检测到 NVIDIA 显卡。下载 GPU 加速组件（约 735MB）后，转写约快 5 倍。\n\n" +
+          "「下载并启用」会先下载再开始；「先用 CPU」则本次不用 GPU。",
+        okLabel: "下载并启用",
+        cancelLabel: "先用 CPU",
+      });
+      forceCpu = !ok;
+    }
     try {
-      await api.subtitleGenerate(videoId, "ja", "zh");
+      await api.subtitleGenerate(videoId, "ja", "zh", forceCpu);
       setMsg("已开始生成");
     } catch (e) {
       setMsg(String(e));
@@ -161,6 +176,13 @@ export default function SubtitleSection({
           <span className="muted">
             首次生成会准备：{missing.join("、")}
             {missing.some((m) => m.includes("模型")) ? "（需下载，约 550MB）" : ""}
+          </span>
+        )}
+        {assets?.nvidia && !running && (
+          <span className="muted">
+            {assets.cudaReady
+              ? "已启用 NVIDIA GPU 加速"
+              : "检测到 NVIDIA 显卡，可启用 GPU 加速（约 5 倍速）"}
           </span>
         )}
       </div>

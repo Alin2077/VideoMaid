@@ -845,6 +845,7 @@ fn subtitle_generate(
     video_id: i64,
     source_lang: Option<String>,
     target_lang: Option<String>,
+    force_cpu: Option<bool>,
 ) -> Result<(), String> {
     let root = require_root(&state)?;
     let conn = db::open_project_db(project_db_path(&root)).map_err(|e| e.to_string())?;
@@ -854,7 +855,7 @@ fn subtitle_generate(
     }
     let src = source_lang.unwrap_or_else(|| "ja".to_string());
     let tgt = target_lang.unwrap_or_else(|| "zh".to_string());
-    subtitle_pipeline::spawn(app, video_id, src, tgt);
+    subtitle_pipeline::spawn(app, video_id, src, tgt, force_cpu.unwrap_or(false));
     Ok(())
 }
 

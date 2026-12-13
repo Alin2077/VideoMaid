@@ -147,6 +147,8 @@ export interface AssetStatus {
   python: boolean;
   asrModel: boolean;
   translateModel: boolean;
+  nvidia: boolean;
+  cudaReady: boolean;
   asrModelPath: string;
   translateModelPath: string;
 }
@@ -280,9 +282,13 @@ export const api = {
     invoke<SubtitleJobStatus>("subtitle_job", { videoId }),
   subtitleList: (videoId: number) =>
     invoke<SubtitleSegment[]>("subtitle_list", { videoId }),
-  /** 启动生成（后台跑，进度走 subtitle-progress 事件）。 */
-  subtitleGenerate: (videoId: number, sourceLang?: string, targetLang?: string) =>
-    invoke<void>("subtitle_generate", { videoId, sourceLang, targetLang }),
+  /** 启动生成（后台跑，进度走 subtitle-progress 事件）。forceCpu=true 时不下载 GPU 加速。 */
+  subtitleGenerate: (
+    videoId: number,
+    sourceLang?: string,
+    targetLang?: string,
+    forceCpu?: boolean,
+  ) => invoke<void>("subtitle_generate", { videoId, sourceLang, targetLang, forceCpu }),
   subtitleClear: (videoId: number) => invoke<void>("subtitle_clear", { videoId }),
   /** 把库里的字幕写成 .ass 并返回路径。 */
   subtitleExport: (videoId: number) =>

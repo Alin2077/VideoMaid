@@ -35,6 +35,138 @@ pub fn whisper_cli(app: &AppHandle) -> Result<PathBuf, String> {
         .ok_or_else(|| "找不到 whisper-cli.exe（应随应用打包在 whisper/ 目录下）".to_string())
 }
 
+// —— CUDA 版 whisper（NVIDIA 显卡加速）——
+//
+// CUDA 运行库解压后约 1.25GB，打进安装包不现实，改为「首次生成时下载到应用数据目录」。
+// 没有 N 卡时回退到打包的 CPU 版。实测长视频约 5 倍速。
+
+const WHISPER_CUDA_URL: &str =
+    "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-12.4.0-x64.zip";
+const WHISPER_CUDA_SHA256: &str =
+    "34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039";
+
+pub fn has_nvidia_gpu() -> bool {
+    std::process::Command::new("nvidia-smi")
+        .arg("-L")
+        .output()
+        .map(|o| o.status.success() && !o.stdout.is_empty())
+        .unwrap_or(false)
+}
+
+fn whisper_cuda_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app_data_dir(app)?.join("whisper-cuda"))
+}
+
+pub fn is_whisper_cuda_ready(app: &AppHandle) -> bool {
+    whisper_cuda_dir(app)
+        .map(|d| d.join("whisper-cli.exe").is_file())
+        .unwrap_or(false)
+}
+
+fn sha256_file(path: &std::path::Path) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 128 * 1024];
+    loop {
+        use std::io::Read;
+        let n = file.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+/// 下载并解压 CUDA 版 whisper。进度 0-100。
+pub fn ensure_whisper_cuda(
+    app: &AppHandle,
+    proxy: Option<&str>,
+    mut on_progress: impl FnMut(u32),
+) -> Result<(), String> {
+    let dir = whisper_cuda_dir(app)?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let data = app_data_dir(app)?;
+    let zip_path = data.join("whisper-cuda.zip");
+    let client = http_client(proxy)?;
+    if !zip_path.is_file()
+        || sha256_file(&zip_path).ok().as_deref() != Some(WHISPER_CUDA_SHA256)
+    {
+        let urls = [WHISPER_CUDA_URL];
+        download_file(&client, &zip_path, &urls, |p| on_progress(p))?;
+    }
+    if sha256_file(&zip_path)? != WHISPER_CUDA_SHA256 {
+        let _ = std::fs::remove_file(&zip_path);
+        return Err("GPU 加速组件校验失败（SHA256 不符）".into());
+    }
+    let tmp = data.join("_whisper_cuda_ext");
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+    let out = std::process::Command::new("powershell")
+        .arg("-NoProfile")
+        .arg("-Command")
+        .arg("Expand-Archive")
+        .arg("-LiteralPath")
+        .arg(&zip_path)
+        .arg("-DestinationPath")
+        .arg(&tmp)
+        .arg("-Force")
+        .output()
+        .map_err(|e| format!("解压 GPU 组件失败：{e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "解压 GPU 组件失败：{}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    let release = tmp.join("Release");
+    let mut copied = 0usize;
+    for entry in std::fs::read_dir(&release).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        let keep = name == "whisper-cli.exe"
+            || name == "whisper.dll"
+            || name == "ggml.dll"
+            || name == "ggml-base.dll"
+            || name == "ggml-cuda.dll"
+            || name == "cudart64_12.dll"
+            || name == "cublas64_12.dll"
+            || name == "cublasLt64_12.dll"
+            || name == "nvblas64_12.dll"
+            || name == "nvrtc64_120_0.dll"
+            || name == "nvrtc-builtins64_124.dll"
+            || name.starts_with("ggml-cpu-");
+        if keep {
+            std::fs::copy(entry.path(), dir.join(&name)).map_err(|e| e.to_string())?;
+            copied += 1;
+        }
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+    let _ = std::fs::remove_file(&zip_path);
+    if copied == 0 {
+        return Err("解压后没找到 whisper-cli.exe".into());
+    }
+    on_progress(100);
+    Ok(())
+}
+
+/// 选择 whisper：有 N 卡就用 CUDA 版（没有就下载），否则用打包的 CPU 版。
+pub fn ensure_whisper(
+    app: &AppHandle,
+    proxy: Option<&str>,
+    on_progress: impl FnMut(u32),
+) -> Result<PathBuf, String> {
+    if has_nvidia_gpu() {
+        if is_whisper_cuda_ready(app) {
+            return Ok(whisper_cuda_dir(app)?.join("whisper-cli.exe"));
+        }
+        ensure_whisper_cuda(app, proxy, on_progress)?;
+        return Ok(whisper_cuda_dir(app)?.join("whisper-cli.exe"));
+    }
+    whisper_cli(app)
+}
+
 pub fn python_exe(app: &AppHandle) -> Result<PathBuf, String> {
     if let Some(p) = resolve(
         app,
@@ -223,6 +355,8 @@ pub struct AssetStatus {
     pub python: bool,
     pub asr_model: bool,
     pub translate_model: bool,
+    pub nvidia: bool,
+    pub cuda_ready: bool,
     pub asr_model_path: String,
     pub translate_model_path: String,
 }
@@ -230,11 +364,14 @@ pub struct AssetStatus {
 pub fn status(app: &AppHandle) -> AssetStatus {
     let asr = asr_model_path(app).unwrap_or_default();
     let tr = translate_model_dir(app).unwrap_or_default();
+    let nvidia = has_nvidia_gpu();
     AssetStatus {
-        whisper: whisper_cli(app).is_ok(),
+        whisper: whisper_cli(app).is_ok() || (nvidia && is_whisper_cuda_ready(app)),
         python: python_exe(app).is_ok(),
         asr_model: asr.is_file(),
         translate_model: tr.join("model.bin").is_file(),
+        nvidia,
+        cuda_ready: is_whisper_cuda_ready(app),
         asr_model_path: asr.to_string_lossy().to_string(),
         translate_model_path: tr.to_string_lossy().to_string(),
     }

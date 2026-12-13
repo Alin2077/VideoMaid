@@ -36,9 +36,15 @@ impl Reporter {
 }
 
 /// 在后台线程启动生成。调用方（命令）立刻返回，进度走事件。
-pub fn spawn(app: AppHandle, video_id: i64, source_lang: String, target_lang: String) {
+pub fn spawn(
+    app: AppHandle,
+    video_id: i64,
+    source_lang: String,
+    target_lang: String,
+    force_cpu: bool,
+) {
     std::thread::spawn(move || {
-        if let Err(e) = run(&app, video_id, &source_lang, &target_lang) {
+        if let Err(e) = run(&app, video_id, &source_lang, &target_lang, force_cpu) {
             mark_failed(&app, video_id, &e);
         }
     });
@@ -65,6 +71,7 @@ fn run(
     video_id: i64,
     source_lang: &str,
     target_lang: &str,
+    force_cpu: bool,
 ) -> Result<(), String> {
     let state = app.state::<crate::AppState>();
     let root = crate::require_root(&state)?;
@@ -87,23 +94,31 @@ fn run(
     subtitle::begin_job(&conn, video_id, source_lang, target_lang, "small")
         .map_err(|e| e.to_string())?;
 
-    // —— 准备资产（模型缺才下载）——
+    // —— 准备资产（模型缺才下载；有 N 卡则优先 GPU 加速）——
     rep.emit(app, "assets", 0, "准备转写器与模型…");
     subtitle::update_job(&conn, video_id, "assets", 0).map_err(|e| e.to_string())?;
-    let whisper = assets::whisper_cli(app)?;
+    let proxy = assets::system_proxy();
+    let need_cuda = !force_cpu && assets::has_nvidia_gpu() && !assets::is_whisper_cuda_ready(app);
+    let whisper = if need_cuda {
+        assets::ensure_whisper(app, proxy.as_deref(), |p| {
+            rep.emit(app, "assets", p / 10, "下载 GPU 加速组件（约 735MB）…")
+        })?
+    } else {
+        assets::ensure_whisper(app, proxy.as_deref(), |_| {})?
+    };
     let python = assets::python_exe(app)?;
     let asr_model = assets::asr_model_path(app)?;
     let tr_model = assets::translate_model_dir(app)?;
-    let proxy = assets::system_proxy();
 
+    let base = if need_cuda { 10 } else { 0 };
     if !asr_model.is_file() {
         assets::ensure_model(app, proxy.as_deref(), "asr", |p| {
-            rep.emit(app, "assets", p / 10, "下载转写模型…");
+            rep.emit(app, "assets", base + p / 10, "下载转写模型…");
         })?;
     }
     if need_translate && !tr_model.join("model.bin").is_file() {
         assets::ensure_model(app, proxy.as_deref(), "translate", |p| {
-            rep.emit(app, "assets", 10 + p / 10, "下载翻译模型…");
+            rep.emit(app, "assets", base + 10 + p / 10, "下载翻译模型…");
         })?;
     }
 
