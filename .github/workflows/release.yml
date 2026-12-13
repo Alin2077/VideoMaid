@@ -65,10 +65,11 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: 'videoMag ${{ github.ref_name }}'
           releaseBody: |
-            ### 本次修复
-            - **修复字幕生成失败**（报「读转写结果失败：系统找不到指定的文件」）：转写结果文件路径拼错，已修正并加回归测试。
-            - **首页「选择文件夹 / 检查更新」统一成一样大**。
-            - 提醒：操作反馈已改为右上角通知（含失败原因、显示全文、复制），字幕生成失败现在也会以通知弹出。
+            ### 本次新增
+            - **显示软件版本号**：首页底部、项目页顶栏都会显示当前版本（如 v0.1.9），方便确认装的是哪一版。
+
+            ### 上一版（v0.1.8）修复
+            - 修复字幕生成失败（转写结果路径拼错）；首页两个按钮统一大小。
 
             下载 Windows 安装包：`videoMag_${{ env.TAURI_VERSION }}_x64-setup.exe`
           includeUpdaterArtifacts: true

@@ -19,6 +19,7 @@ import TagManager from "../components/TagManager";
 import ScrollEdges from "../components/ScrollEdges";
 import { useConfirm } from "../components/Dialog";
 import { notify } from "../notify";
+import { appInfo } from "../version";
 
 export const emptyParams = (): SearchParams => ({
   keywords: "",
@@ -62,6 +63,7 @@ export default function LibraryPage({
   const [activeFolder, setActiveFolder] = useState<number | null>(null);
   const [params, setParams] = useState<SearchParams>(emptyParams());
   const [scanning, setScanning] = useState(false);
+  const [version, setVersion] = useState("");
   // 垃圾箱视图：只看垃圾箱里的视频（目录树顶部「🗑 垃圾箱」节点）。
   const [trashMode, setTrashMode] = useState(false);
   // 自动更新（全局功能，启动页也有）：updating/progress 来自共享 hook。
@@ -175,6 +177,9 @@ export default function LibraryPage({
 
   useEffect(() => {
     load().catch((e) => notify.error(String(e), "读取项目失败"));
+    appInfo()
+      .then((i) => setVersion(i.version))
+      .catch(() => undefined);
     checkForUpdate({ manual: false, notify: (m) => notify.info(m) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -483,6 +488,9 @@ export default function LibraryPage({
       <header>
         <b>{project.name}</b>
         <span className="muted">{project.root_path}</span>
+        <span className="muted ver" title="当前软件版本">
+          v{version}
+        </span>
         <button className="btn" onClick={rescan} disabled={scanning}>
           {scanning ? "扫描中…" : "重新扫描"}
         </button>

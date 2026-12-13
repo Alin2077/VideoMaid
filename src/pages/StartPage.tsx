@@ -3,10 +3,12 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api, type ProjectRow, type RecentProject } from "../api";
 import { useCheckUpdate } from "../useUpdate";
 import { notify } from "../notify";
+import { appInfo } from "../version";
 
 export default function StartPage({ onOpen }: { onOpen: (p: ProjectRow) => void }) {
   const [recent, setRecent] = useState<RecentProject[]>([]);
   const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState("");
   const { check, updating, progress } = useCheckUpdate();
 
   const refresh = async () => {
@@ -19,6 +21,9 @@ export default function StartPage({ onOpen }: { onOpen: (p: ProjectRow) => void 
 
   useEffect(() => {
     void refresh();
+    appInfo()
+      .then((i) => setVersion(i.version))
+      .catch(() => undefined);
     check({ manual: false, notify: (m) => notify.info(m) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -96,6 +101,8 @@ export default function StartPage({ onOpen }: { onOpen: (p: ProjectRow) => void 
           <li className="muted">还没有项目，点上面「选择文件夹」开始。</li>
         )}
       </ul>
+
+      <div className="start-footer muted">videoMag v{version}</div>
     </div>
   );
 }

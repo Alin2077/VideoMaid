@@ -370,3 +370,7 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .subtitle-bar { height: 6px; border-radius: 3px; background: #2a2a30; overflow: hidden; }
 .subtitle-bar-fill { height: 100%; background: #4a7bb5; transition: width .2s; }
 .subtitle-err { color: #e06c75; font-size: 12px; }
+
+/* 版本号：首页底部与项目页顶栏各显示一处 */
+.start-footer { margin-top: 28px; text-align: center; font-size: 12px; }
+.library header .ver { font-variant-numeric: tabular-nums; }
