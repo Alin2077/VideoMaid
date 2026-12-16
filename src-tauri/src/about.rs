@@ -40,7 +40,7 @@ fn first_line(s: &str) -> String {
 }
 
 fn run(program: &str, args: &[&str]) -> Option<String> {
-    let out = std::process::Command::new(program).args(args).output().ok()?;
+    let out = crate::command(program).args(args).output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -59,7 +59,7 @@ fn system_info() -> (String, String, String, String, Vec<String>) {
                    \"CPU=\" + (Get-CimInstance Win32_Processor | Select-Object -First 1).Name; \
                    \"MEM=\" + [math]::Round((Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize/1MB,1) + \" GB\"; \
                    \"GPU=\" + ((Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }) -join ' ;; ')";
-    let out = std::process::Command::new("powershell")
+    let out = crate::command("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .output()
         .ok()

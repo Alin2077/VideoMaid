@@ -5,6 +5,7 @@
 
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
@@ -45,12 +46,28 @@ const WHISPER_CUDA_URL: &str =
 const WHISPER_CUDA_SHA256: &str =
     "34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039";
 
+// 资产状态缓存：`nvidia-smi` / `python --version` 这些外部进程很耗时，
+// 不能每次点开视频详情都跑一遍（会卡界面）。这里算一次缓存，下载/装好组件后再失效。
+static NVIDIA_CACHE: OnceLock<bool> = OnceLock::new();
+static STATUS_CACHE: OnceLock<Mutex<Option<AssetStatus>>> = OnceLock::new();
+
+fn status_cache() -> &'static Mutex<Option<AssetStatus>> {
+    STATUS_CACHE.get_or_init(|| Mutex::new(None))
+}
+
+/// 组件装好/删除后调用，让下次 status() 重新计算。
+pub fn invalidate_status() {
+    *status_cache().lock().unwrap() = None;
+}
+
 pub fn has_nvidia_gpu() -> bool {
-    std::process::Command::new("nvidia-smi")
-        .arg("-L")
-        .output()
-        .map(|o| o.status.success() && !o.stdout.is_empty())
-        .unwrap_or(false)
+    *NVIDIA_CACHE.get_or_init(|| {
+        crate::command("nvidia-smi")
+            .arg("-L")
+            .output()
+            .map(|o| o.status.success() && !o.stdout.is_empty())
+            .unwrap_or(false)
+    })
 }
 
 fn whisper_cuda_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -103,7 +120,7 @@ pub fn ensure_whisper_cuda(
     let tmp = data.join("_whisper_cuda_ext");
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-    let out = std::process::Command::new("powershell")
+    let out = crate::command("powershell")
         .arg("-NoProfile")
         .arg("-Command")
         .arg("Expand-Archive")
@@ -147,6 +164,7 @@ pub fn ensure_whisper_cuda(
     if copied == 0 {
         return Err("解压后没找到 whisper-cli.exe".into());
     }
+    invalidate_status();
     on_progress(100);
     Ok(())
 }
@@ -344,11 +362,12 @@ pub fn ensure_model(
         })?;
     }
     let _ = app;
+    invalidate_status();
     Ok(())
 }
 
 /// 供 UI 查询当前资产是否就绪（模型可能还没下载）。
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct AssetStatus {
     pub whisper: bool,
@@ -361,7 +380,8 @@ pub struct AssetStatus {
     pub translate_model_path: String,
 }
 
-pub fn status(app: &AppHandle) -> AssetStatus {
+/// 计算资产状态（会跑 nvidia-smi 等外部进程，比较慢）。只在这里调用，结果由 status() 缓存。
+fn compute_status(app: &AppHandle) -> AssetStatus {
     let asr = asr_model_path(app).unwrap_or_default();
     let tr = translate_model_dir(app).unwrap_or_default();
     let nvidia = has_nvidia_gpu();
@@ -375,6 +395,17 @@ pub fn status(app: &AppHandle) -> AssetStatus {
         asr_model_path: asr.to_string_lossy().to_string(),
         translate_model_path: tr.to_string_lossy().to_string(),
     }
+}
+
+/// 供 UI 查询：优先返回缓存，避免每次点开视频详情都去跑外部进程。
+pub fn status(app: &AppHandle) -> AssetStatus {
+    let cache = status_cache();
+    if let Some(s) = cache.lock().unwrap().clone() {
+        return s;
+    }
+    let s = compute_status(app);
+    *cache.lock().unwrap() = Some(s.clone());
+    s
 }
 
 /// 读取系统代理（借 Windows .WinINET），下载模型时用。

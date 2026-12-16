@@ -27,6 +27,23 @@ use model::{
     i_to_bool,
 };
 
+/// 启动外部进程并隐藏控制台窗口（避免 Windows 上闪出 cmd）。
+/// 用于 nvidia-smi / powershell / python / whisper / mpv 这类会被我们调用的程序。
+pub(crate) fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut c = std::process::Command::new(program);
+        // CREATE_NO_WINDOW
+        c.creation_flags(0x0800_0000);
+        c
+    }
+    #[cfg(not(windows))]
+    {
+        std::process::Command::new(program)
+    }
+}
+
 pub struct AppState {
     /// 当前打开的项目根文件夹。数据库每次用时按它现开，不把 Connection 长期挂在状态里。
     pub root: Mutex<Option<PathBuf>>,
@@ -819,7 +836,8 @@ fn subtitle_assets(app: tauri::AppHandle) -> assets::AssetStatus {
 }
 
 /// 「关于 / 详情」页数据：应用、系统、数据库、字幕组件、资产状态。
-#[tauri::command]
+/// 异步执行：里面要跑 powershell / mpv / python 等外部进程，不能阻塞主线程。
+#[tauri::command(async)]
 fn about_info(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
@@ -1343,6 +1361,13 @@ pub fn run() {
             let _ = app
                 .handle()
                 .plugin(tauri_plugin_updater::Builder::new().build());
+
+            // 资产状态里要跑 nvidia-smi 等外部进程，启动时在后台算好并缓存，
+            // 这样点开视频详情时 subtitle_assets 是瞬时返回（不会卡界面）。
+            let warm = app.handle().clone();
+            std::thread::spawn(move || {
+                let _ = assets::status(&warm);
+            });
             Ok(())
         })
         // 独立播放窗口的关闭语义：× = 把画面收回主窗口继续播，不是停播。

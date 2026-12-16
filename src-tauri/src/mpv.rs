@@ -3,7 +3,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, Once};
@@ -381,7 +381,7 @@ impl Mpv {
 
         let pipe_name = format!(r"\\.\pipe\videomag-mpv-{}", std::process::id());
         let exe = mpv_path(app)?;
-        let child = Command::new(&exe)
+        let child = crate::command(&exe)
             .args([
                 format!("--wid={host}"),
                 "--idle=yes".to_string(),

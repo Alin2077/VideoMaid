@@ -4,7 +4,6 @@
 //! 任务状态同时落 `subtitle_jobs` 表，前端刷新/重启后仍能看到「生成中/完成/失败」。
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use rusqlite::params;
 use serde_json::json;
@@ -170,7 +169,7 @@ fn run(
 /// 用打包的 mpv 把音频抽成 wav。mpv 自带重采样/混音，不需要 ffmpeg。
 fn extract_audio(app: &AppHandle, video: &Path, wav: &Path) -> Result<(), String> {
     let mpv = mpv_path(app)?;
-    let out = Command::new(mpv)
+    let out = crate::command(mpv)
         .arg("--no-config")
         .arg("--vo=null")
         .arg(format!("--o={}", wav.display()))
@@ -226,7 +225,7 @@ fn transcribe(
     use std::process::Stdio;
     use std::sync::{Arc, Mutex};
 
-    let mut child = Command::new(whisper)
+    let mut child = crate::command(whisper)
         .arg("-m")
         .arg(model)
         .arg("-l")
@@ -345,7 +344,7 @@ fn translate(
     )
     .map_err(|e| format!("写翻译输入失败：{e}"))?;
 
-    let out = Command::new(python)
+    let out = crate::command(python)
         .arg(&script)
         .arg("--model-dir")
         .arg(model_dir)
